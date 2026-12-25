@@ -2,7 +2,7 @@ import { t } from '../../services/i18n/core.ts';
 import { useI18n } from '../../services/i18n/react';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, ChevronRight, Moon, Search, Sun, Upload, X } from 'lucide-react';
+import { Check, ChevronRight, Moon, Search, Sun, X } from 'lucide-react';
 import { useAppearance } from '../../hooks/useAppearance';
 import { categoryOrder, tools } from './toolCatalog';
 import type { ToolCardData, ToolCategory } from './toolCatalog';
@@ -442,17 +442,6 @@ export const Dashboard: React.FC = () => {
           element is the full-width one, so the backing colour reaches the
           window edges rather than stopping at the measure. */}
       
-      <div className="mt-3 px-4 md:px-8">
-        <div className="mx-auto max-w-4xl">
-          <Link to="/edit-pdf" className="ik-dropzone">
-            <Upload size={20} aria-hidden className="shrink-0 text-[#0d9488] dark:text-[#2dd4bf]" />
-            <span className="text-left leading-tight">
-              <span className="block text-[0.9rem] font-semibold text-[var(--text-primary)]">Drop PDF here</span>
-              <span className="block text-[0.78rem] text-[var(--text-secondary)]">or <span className="font-semibold text-[#0d9488] dark:text-[#2dd4bf]">Browse file</span></span>
-            </span>
-          </Link>
-        </div>
-      </div>
 
       <div className="mt-3 px-4 md:sticky md:top-0 md:z-20 md:bg-[var(--surface-canvas)] md:px-8 md:pb-3 md:pt-2">
         <div className="mx-auto max-w-4xl">

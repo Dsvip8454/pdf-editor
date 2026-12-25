@@ -29,6 +29,7 @@ import { toolScreenKey } from './services/toolScreenKey';
 import { newToolScreen, showToolScreen } from './services/toolScreenSession';
 import { ToolScreenContext } from './hooks/useToolScreen';
 
+import { SupportContact } from './components/SupportContact';
 const MergePDF = React.lazy(() => import('./components/Tools/MergePDF').then((module) => ({ default: module.MergePDF })));
 const ViewPDF = React.lazy(() => import('./components/Tools/ViewPDF').then((module) => ({ default: module.ViewPDF })));
 const ImageToPDF = React.lazy(() => import('./components/Tools/ImageToPDF').then((module) => ({ default: module.ImageToPDF })));
@@ -295,6 +296,7 @@ const AppProviders: React.FC<AppRootProps> = ({ platform }) => { return (
             <OpenedPdfProvider>
               <FileDropProvider>
                 <AppContent />
+                <SupportContact />
               </FileDropProvider>
             </OpenedPdfProvider>
           </SupportProvider>

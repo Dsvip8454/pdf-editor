@@ -4561,29 +4561,10 @@ export const EditPDF: React.FC = () => {
               description and tooltip (T-14), not a line under the header. */}
           <span id="edit-desk-review" className="sr-only">{t("edit-pdf.review.the.result.before.sharing.83dca8")}</span>
           {file && (
-             <div role="toolbar" aria-label={t("edit-pdf.pdf.editor.tools.f127be")} className="flex flex-wrap items-center gap-2 rounded-[var(--radius-field)] border border-[var(--border-hairline)] bg-[var(--surface-raised)] p-2">
-                <button type="button" onClick={() => goToPage(targetPageIndex - 1)} disabled={targetPageIndex === 0} aria-label={t("edit-pdf.previous.page.1208ec")} className="chef-hit-y chef-pressable flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] text-[var(--text-secondary)] disabled:opacity-55"><ChevronLeft size={20} className="rtl:rotate-180" /></button>
-                <label className="flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 text-sm font-semibold text-[var(--text-primary)]">{t("edit-pdf.page.0a30a8")}<select value={targetPageIndex} onChange={(event) => goToPage(Number(event.target.value))} aria-label={t("edit-pdf.current.editor.page.7fc923")} className="min-h-11 bg-transparent outline-none">
-                    {Array.from({ length: pageCount }, (_, index) => <option key={index} value={index}>{t("edit-pdf.message.ef59ff32b8", { v0: index + 1, v1: pageCount })}</option>)}
-                  </select>
-                </label>
-                <button type="button" onClick={() => goToPage(targetPageIndex + 1)} disabled={targetPageIndex >= pageCount - 1} aria-label={t("edit-pdf.next.page.c08ac7")} className="chef-hit-y chef-pressable flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] text-[var(--text-secondary)] disabled:opacity-55"><ChevronRight size={20} className="rtl:rotate-180" /></button>
-                <span className="mx-1 hidden h-7 w-px bg-[var(--border-hairline)] sm:block" aria-hidden="true" />
-                <button type="button" onClick={undo} disabled={undoStack.current.length === 0} aria-label={t("edit-pdf.undo")} className="chef-hit-y chef-pressable flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text-secondary)] disabled:opacity-55"><Undo2 size={18} /></button>
-                <button type="button" onClick={redo} disabled={redoStack.current.length === 0} aria-label={t("edit-pdf.redo")} className="chef-hit-y chef-pressable flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text-secondary)] disabled:opacity-55"><Redo2 size={18} /></button>
-                <button type="button" onClick={toggleFind} aria-pressed={findOpen} className={`chef-hit-y chef-pressable flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border px-4 font-bold ${findOpen ? 'border-[var(--accent-rest)] bg-[var(--accent-quiet)] text-[var(--accent-on-quiet)]' : 'border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent-rest)]'}`}><Search size={18}/>{t("edit-pdf.find.0684d7")}</button>
-                <button type="button" aria-pressed={insertMode === 'text'} onClick={(event) => { if (event.detail === 0) addText(); else toggleInsertMode('text'); }} className={`chef-hit-y chef-pressable flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border px-4 font-bold ${insertMode === 'text' ? 'border-[var(--accent-rest)] bg-[var(--accent-quiet)] text-[var(--accent-on-quiet)]' : 'border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent-rest)]'}`}><Type size={18}/>{t("edit-pdf.text.d0bd6e")}</button>
-                <button type="button" onClick={() => { setInsertMode(null); imageInputRef.current?.click(); }} className="chef-hit-y chef-pressable flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-4 font-bold text-[var(--text-primary)] hover:border-[var(--accent-rest)]"><ImagePlus size={18}/>{t("edit-pdf.image.246731")}</button>
-                <input ref={imageInputRef} type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" className="hidden" onChange={(event) => { void addImage(event.target.files?.[0]); event.currentTarget.value = ''; }} />
-                <div className="flex min-h-11 flex-wrap overflow-hidden rounded-[var(--radius-control)] border border-[var(--border-strong)]">
-                  <select value={shapeKind} onChange={(event) => setShapeKind(event.target.value as EditorElement['type'])} aria-label={t("edit-pdf.shape.type.78d36b")} className="min-h-11 border-0 bg-[var(--surface-raised)] px-2 text-sm font-semibold text-[var(--text-primary)] outline-none">
-                    <option value="rectangle">{t("edit-pdf.rectangle.030699")}</option><option value="ellipse">{t("edit-pdf.ellipse.cb1ee8")}</option><option value="line">{t("edit-pdf.line.d7852c")}</option><option value="arrow">{t("edit-pdf.arrow.05800e")}</option>
-                  </select>
-                  <button type="button" onClick={() => addShape()} aria-label={elementAction(shapeKind, 'add')} className="chef-hit-y chef-pressable flex min-h-11 items-center gap-1 border-l border-[var(--border-strong)] px-3 font-bold text-[var(--text-primary)]"><Shapes size={18}/>{t("edit-pdf.add.0d40dd")}</button>
-                </div>
-                <button type="button" data-main-action="" onClick={saveFromButton} disabled={status.isProcessing || !hasUnsavedEdits} aria-describedby="edit-desk-review" title={t("edit-pdf.review.the.result.before.sharing.83dca8")} className="chef-hit-y chef-pressable flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent-rest)] px-6 font-bold text-[var(--text-on-accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55"><Save size={18}/>{t("edit-pdf.save.52453d")}</button>
-                <ResultSlot className="tk-editor-result" />
-             </div>
+            <>
+              <input ref={imageInputRef} type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" className="hidden" onChange={(event) => { void addImage(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+              <ResultSlot className="tk-editor-result" />
+            </>
           )}
           {insertMode && (
             <p role="status" className="px-2 py-1 text-sm font-medium text-[var(--text-secondary)]">{placementPrompt}</p>
@@ -4749,6 +4730,7 @@ export const EditPDF: React.FC = () => {
       onZoomIn={zoomIn}
       onZoomOut={zoomOut}
       onResetZoom={resetZoom}
+      onGoToPage={goToPage}
       onSave={saveFromButton}
       getPageText={getCurrentPagePlainText}
     />

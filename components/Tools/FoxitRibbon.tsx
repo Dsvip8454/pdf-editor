@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, BookOpen, Camera, CheckSquare, Circle, Crop, Eraser, Eye,
+  ArrowRight, BookOpen, Camera, CheckSquare, ChevronLeft, ChevronRight, Circle, Crop, Eraser, Eye,
   FileImage, FilePlus, FileSpreadsheet, FileText, Files, Hash, HelpCircle,
   Highlighter, ImagePlus, Layers, Lock, Minus, PenTool, Redo2, RotateCcw,
   RotateCw, Ruler, Save, Scissors, Search, Share2, ShieldCheck, Sparkles,
@@ -53,6 +53,7 @@ interface FoxitRibbonProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetZoom: () => void;
+  onGoToPage: (pageIndex: number) => void;
   onSave: () => void;
   getPageText: () => string;
 }
@@ -133,6 +134,7 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
   onZoomIn,
   onZoomOut,
   onResetZoom,
+  onGoToPage,
   onSave,
   getPageText,
 }) => {
@@ -254,10 +256,37 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
             );
           })}
         </div>
-        <div className="hidden shrink-0 items-center gap-2 pb-1 pe-2 text-[11px] font-semibold text-[var(--text-secondary)] lg:flex">
-          <span>Page {pageNumber}/{pageCount}</span>
-          <span>·</span>
-          <span>{Math.round(zoom * 100)}%</span>
+        <div className="flex shrink-0 items-center gap-1 pb-1 pe-1.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+          <button
+            type="button"
+            onClick={() => onGoToPage(pageNumber - 2)}
+            disabled={pageNumber <= 1}
+            aria-label="Previous page"
+            className="chef-pressable grid h-6 w-6 place-items-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)] disabled:opacity-40"
+          >
+            <ChevronLeft size={14} aria-hidden />
+          </button>
+          <select
+            value={pageNumber - 1}
+            onChange={(e) => onGoToPage(Number(e.target.value))}
+            aria-label="Current page"
+            className="h-6 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-raised)] px-1.5 text-[11px] font-bold text-[var(--text-primary)] outline-none"
+          >
+            {Array.from({ length: pageCount }, (_, i) => (
+              <option key={i} value={i}>
+                Page {i + 1} / {pageCount}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => onGoToPage(pageNumber)}
+            disabled={pageNumber >= pageCount}
+            aria-label="Next page"
+            className="chef-pressable grid h-6 w-6 place-items-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)] disabled:opacity-40"
+          >
+            <ChevronRight size={14} aria-hidden />
+          </button>
         </div>
       </div>
 
@@ -275,8 +304,6 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
             <Divider />
             <RibbonButton icon={<Search size={17} />} label="Find/Replace" onClick={onToggleFind} active={findOpen} />
             <RibbonButton icon={<Camera size={17} />} label="SnapShot" onClick={handleSnapshot} />
-            <RibbonButton icon={<ZoomOut size={17} />} label="Zoom Out" onClick={onZoomOut} />
-            <RibbonButton icon={<ZoomIn size={17} />} label="Zoom In" onClick={onZoomIn} />
             <Divider />
             <RibbonLink to="/sign" icon={<PenTool size={17} />} label="Fill & Sign" />
             <RibbonLink to="/ocr" icon={<Sparkles size={17} />} label="OCR" />

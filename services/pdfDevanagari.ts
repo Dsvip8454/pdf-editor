@@ -26,7 +26,7 @@ import {
 
 import {
   embeddedPdfFont,
-  matchingEmbeddedPdfFont,
+  matchingEmbeddedPdfFont, matchingIndicFace,
   type EmbeddedPdfFontId,
   type ShapingFace,
 } from './pdfEmbeddedFonts.ts';
@@ -166,6 +166,7 @@ export const matchingDevanagariFont = (
   file: File | undefined, psName: string | undefined, text: string,
 ): EmbeddedPdfFontId | null => {
   if (psName && legacyDevanagariFamily(psName)) return null;
+  if (hasDevanagari(text)) return matchingIndicFace(file, psName, text);
   const id = matchingEmbeddedPdfFont(file, psName, text);
   // This positioned writer uses CIDToGIDMap, which is defined only for TrueType CID fonts.
   return id && !embeddedPdfFont(id)?.face.cff ? id : null;

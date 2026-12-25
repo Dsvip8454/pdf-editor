@@ -202,7 +202,7 @@ const readDrawnItems = async (
       if (!fonts.has(fontName)) {
         const name = fontObject(fontName)?.name;
         fonts.set(fontName, typeof name === 'string'
-          ? recoveryFontFor(recovery, name, drawing.glyphs.filter((glyph) => glyph.font === fontName && !glyph.space))
+          ? recoveryFontFor(recovery, name, drawing.glyphs.filter((glyph) => glyph.font === fontName))
           : null);
       }
       return fonts.get(fontName) ?? null;
@@ -275,6 +275,32 @@ export const getPageTextBlocks = async (
 
   const legacyFonts = details.fonts;
   if (legacyFonts.size) readLegacyBlocks(blocks, legacyFonts, details.glyphs);
+
+  // Block grouping and legacy decoding can insert spaces after glyph recovery.
+  // Keep the raw source and recompute offsets only on affected rows.
+  for (const block of blocks) {
+    let changed = false;
+    for (const line of block.lines) {
+      const raw = line.runs.map(run => run.text).join('');
+      if (raw !== line.text) continue;
+      const clean = raw.replace(/([क-हक़-य़]्)[ \u00a0]+(?=[क-हक़-य़])/gu, '$1');
+      if (clean === raw) continue;
+      let at = 0;
+      for (const run of line.runs) {
+        let value = '';
+        for (const ch of run.text) {
+          if (clean.startsWith(ch, at)) { value += ch; at += ch.length; }
+        }
+        if (value !== run.text) run.sourceText ??= run.text;
+        run.text = value;
+        run.charStart = at - value.length;
+        run.charEnd = at;
+      }
+      line.text = clean;
+      changed = true;
+    }
+    if (changed) block.text = block.lines.map(line => line.text).join('\n');
+  }
 
   // The embedded font programs only become readable once the page has rendered, and glyph coverage
   // cannot be checked at all until fontkit is present. Both are awaited here so every block in the

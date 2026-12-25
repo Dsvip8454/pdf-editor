@@ -8,8 +8,8 @@ const _devFontFor = (f?: { klass?: string; cssWeight?: string }) => {
       : '"ImagesKart Martel Regular", "Noto Serif Devanagari", "Nirmala UI", serif';
   }
   return bold
-    ? '"Noto Sans Devanagari", "ImagesKart Mukta Bold", "Nirmala UI", sans-serif'
-    : '"Noto Sans Devanagari", "ImagesKart Mukta Regular", "Nirmala UI", sans-serif';
+    ? '"ImagesKart Mukta Bold", "Noto Sans Devanagari", "Nirmala UI", sans-serif'
+    : '"ImagesKart Mukta Regular", "Noto Sans Devanagari", "Nirmala UI", sans-serif';
 };
 import { t } from '../../services/i18n/core.ts';
 import { useI18n } from '../../services/i18n/react';
@@ -78,6 +78,7 @@ export interface BlockEditState {
   sampledColors?: boolean;
   /** The reader chose `color` for the whole paragraph, even if it matches the page's own. */
   recolored?: boolean;
+  box?: { w: number; h: number };
   reflowing: boolean;
 }
 
@@ -87,9 +88,26 @@ export interface BlockEditState {
  */
 export const hasParagraphRestyle = (edit: BlockEditState | undefined, ink: string | undefined) => Boolean(edit) && (
   Boolean(edit!.fontOverride?.klass) || edit!.fontOverride?.bold != null || edit!.fontOverride?.italic != null
-  || edit!.fontSize !== undefined || edit!.recolored === true
+  || !!edit!.box || edit!.fontSize !== undefined || edit!.recolored === true
   || (edit!.color !== undefined && edit!.color !== ink)
 );
+
+// Preserve the canvas and original PDF operators for unchanged rows.
+export const originalRowMask = (block: PdfTextBlock, edit?: BlockEditState) => {
+  if (!edit || edit.box || edit.destination || edit.fontOverride || edit.fontSize !== undefined
+    || edit.recolored || edit.text === block.text || block.lines.length < 2
+    || block.direction === 'rtl' || Math.abs(block.angle) > 0.02 || !_HAS_DEV.test(block.text)) return null;
+  const rows = edit.text.split('\n');
+  if (rows.length !== block.lines.length || block.lines.some((line, i) =>
+    i > 0 && line.v <= block.lines[i - 1].v)) return null;
+  const mask = block.lines.map((line, i) => rows[i] === line.text);
+  return mask.some(Boolean) && mask.some(value => !value) ? mask : null;
+};
+
+// Reuse the PDF's run origins only for edits that change ordinary spaces alone.
+// NBSP is what contentEditable may return for a space beside another space.
+const spaceEditRow = (original: string, next: string | undefined) =>
+  next !== undefined && _HAS_DEV.test(original) && original.replace(/[ \u00a0]/g, '') === next.replace(/[ \u00a0]/g, '');
 
 /** A settled layout from the same plan used by Save. Editing keeps its explicit newlines. */
 export interface BlockTextPreview {
@@ -135,6 +153,9 @@ export interface ResolvedBlock {
   area: number;
 }
 
+export type DevRunCSS = (block: PdfTextBlock, edit: BlockEditState | undefined,
+  key: string, text: string, resolved: ResolvedFont) => string | undefined;
+
 interface Props {
   blocks: PdfTextBlock[];
   fonts: Map<string, PdfFontDescriptor>;
@@ -149,6 +170,8 @@ interface Props {
   coarsePointer: boolean;
   onActivate: (blockId: string | null) => void;
   onChange: (blockId: string, text: string, segments: StyledSegment[][]) => void;
+  devRunCSS?: DevRunCSS;
+  onResize?: (id: string, updates: Pick<BlockEditState, 'box'>) => void;
   onBeginChange: (blockId: string) => void;
 }
 
@@ -325,6 +348,7 @@ const writeBlockContent = (
       }
       span.dataset.font = run.fontKey;
       span.dataset.fontSize = String(run.fontSize);
+      span.dataset.sourceRow = String(lineIndex);
       if (fits) {
         span.dataset.pdfLine = String(lineIndex);
         span.dataset.pdfRun = String(runIndex);
@@ -332,11 +356,11 @@ const writeBlockContent = (
       const font = fonts.get(run.fontKey) ?? fallback;
       const _isDevRun = _HAS_DEV.test(run.text);
       span.style.fontFamily = _isDevRun ? _devCssFor(font) : font.cssFamily;
-      span.style.fontWeight = font.cssWeight;
+      span.style.fontWeight = _isDevRun ? '400' : font.cssWeight;
       span.style.fontStyle = font.cssStyle;
       span.style.fontSize = `${run.fontSize / baseFontSize}em`;
       const fit = fits?.[lineIndex]?.[runIndex];
-      if (fit?.wordSpacing) span.style.wordSpacing = `${fit.wordSpacing / run.fontSize}em`;
+      if (!_isDevRun && fit?.wordSpacing) span.style.wordSpacing = `${fit.wordSpacing / run.fontSize}em`;
       if (!_isDevRun && fit?.letterSpacing) span.style.letterSpacing = `${fit.letterSpacing / run.fontSize}em`;
       fragment.append(span);
     });
@@ -419,14 +443,18 @@ const BlockEditor: React.FC<{
   enabled: boolean;
   onActivate: (blockId: string | null) => void;
   onChange: (blockId: string, text: string, segments: StyledSegment[][]) => void;
+  devRunCSS?: DevRunCSS;
+  onResize?: (id: string, updates: Pick<BlockEditState, 'box'>) => void;
   onBeginChange: (blockId: string) => void;
-}> = ({ resolved, edit, preview, inks, highlight, isActive, displayScale, enabled, onActivate, onChange, onBeginChange }) => {
+}> = ({ resolved, edit, preview, inks, highlight, isActive, displayScale, enabled, onActivate, onChange, onResize, onBeginChange, devRunCSS }) => {
   useI18n();
   const { block, font, fontsByKey, runFits, overlayAlign, hitPadding, stackOrder } = resolved;
   const editableRef = useRef<HTMLDivElement>(null);
   const outlineRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
-  const [customBox, setCustomBox] = useState<{ w: number; h: number } | null>(null);
+  const [dragBox, setDragBox] = useState<BlockEditState['box']>();
+  const dimensions = dragBox ?? edit?.box;
+  const customBox = dimensions && { w: dimensions.w * displayScale, h: dimensions.h * displayScale };
   const [composing, setComposing] = useState(false);
   const committedText = useRef(edit?.text ?? block.text);
   const committedStyles = useRef(edit?.segments ?? blockStyledSegments(block, inks));
@@ -438,10 +466,20 @@ const BlockEditor: React.FC<{
   const inputRange = useRef<{ start: number; end: number } | null>(null);
   const styleRepairNeeded = useRef(false);
   const typingSession = useRef(false);
-  const isDirty = Boolean(edit) && ((edit?.text ?? block.text) !== block.text
+  const isDirty = Boolean(edit) && (!!edit?.box || (edit?.text ?? block.text) !== block.text
     || Boolean(edit?.fontOverride) || edit?.fontSize !== undefined
     || (preview?.text === edit?.text && preview?.reflow === true));
   const text = edit?.text ?? block.text;
+  const originalRows = useMemo(() => originalRowMask(block, edit), [block, edit]);
+  const patchBands = originalRows ? block.lines.flatMap((line, i) => {
+    if (originalRows[i]) return [];
+    const edge = (j: number) => Math.max(0, Math.min(block.height,
+      block.ascent + (block.lines[j].v + block.lines[j + 1].v) / 2
+      - block.lines[0].v - block.fontSize * 0.30));
+    const top = i ? edge(i - 1) : 0;
+    const bottom = i + 1 < block.lines.length ? block.height - edge(i) : 0;
+    return [`inset(${top * displayScale}px 0 ${bottom * displayScale}px 0)`];
+  }) : [undefined];
   const currentPreview = preview?.text === text ? preview : undefined;
   const showPreview = !focused && Boolean(currentPreview);
   const hasOutgrownItsBox = isDirty && (text.split('\n').length > block.lines.length
@@ -541,6 +579,21 @@ const BlockEditor: React.FC<{
     writeBlockContent(element, lines, current.fontsByKey, current.font,
       direct ? current.runFits : null, block.fontSize,
       (edit?.segments ?? blockStyledSegments(block, inks)).map(segmentInks));
+    if (!direct && _HAS_DEV.test(block.text) && lines.length === block.lines.length) {
+      // Undo and reopening an edit may restore segments without PDF run indices.
+      const indexes = new Map<number, number>();
+      element.querySelectorAll<HTMLElement>('span[data-source-row]').forEach(span => {
+        const row = Number(span.dataset.sourceRow);
+        const index = indexes.get(row) ?? 0;
+        indexes.set(row, index + 1);
+        const source = block.lines[row]?.runs;
+        if (source?.length === lines[row]?.runs.length && source?.[index]?.fontKey === span.dataset.font
+          && (_HAS_DEV.test(source[index].text) || spaceEditRow(block.lines[row].text, lines[row]?.text))) {
+          span.dataset.pdfLine = String(row);
+          span.dataset.pdfRun = String(index);
+        }
+      });
+    }
     committedStyles.current = readStyledSegments(element, block.fontKey, block.text.includes('\u00a0'), block.fontSize);
     shownSegments.current = edit?.segments;
     shownInks.current = inks;
@@ -559,23 +612,67 @@ const BlockEditor: React.FC<{
     }
   }, [block, text, edit?.segments, hasEdit, inks, composing, onChange]);
 
+  useLayoutEffect(() => {
+    const element = editableRef.current;
+    if (!element) return;
+    let row = 0;
+    for (const node of Array.from(element.childNodes)) {
+      if (node instanceof HTMLElement && node.dataset.sourceRow !== undefined) {
+        node.dataset.sourceRow = String(row);
+        // Preserve selection and the explicit caret colour on transparent text.
+        if (originalRows?.[row]) {
+          node.style.setProperty('--pdf-hidden-ink', 'transparent');
+          node.style.webkitTextFillColor = 'transparent';
+          node.dataset.originalInk = '1';
+        } else if (node.dataset.originalInk) {
+          node.style.removeProperty('--pdf-hidden-ink');
+          node.style.webkitTextFillColor = '';
+          delete node.dataset.originalInk;
+        }
+      }
+      row += node.nodeName === 'BR' ? 1 : (node.textContent?.match(/\n/g)?.length ?? 0);
+    }
+  }, [originalRows, text, composing, inks, edit?.segments]);
+
   // A document font rebuilt for editing usually arrives just after the paragraph was written.
   // Switch the runs to it in place: replacing them would move the caret.
   useLayoutEffect(() => {
     const element = editableRef.current;
     if (!element) return;
     element.querySelectorAll<HTMLElement>('span[data-font]').forEach((span) => {
-      const family = (fontsByKey.get(span.dataset.font ?? '') ?? font).cssFamily;
-      const _spanFont = fontsByKey.get(span.dataset.font ?? '') ?? font;
-      if (_HAS_DEV.test(span.textContent || '')) { span.style.fontFamily = _devCssFor(_spanFont); span.style.letterSpacing = '0px'; }
-      else if (family.startsWith('"ImagesKart PDF Embedded') && span.style.fontFamily !== family) span.style.fontFamily = family;
+      const key = span.dataset.font ?? '';
+      const face = fontsByKey.get(key) ?? font;
+      const value = span.textContent ?? '';
+      if (_HAS_DEV.test(value)) {
+        // Resolve on focus and on each edit. The settled preview is deliberately
+        // delayed and cannot be the source of a typing font.
+        const selected = devRunCSS?.(block, edit, key, value, face);
+        span.style.fontFamily = selected ?? _devCssFor(face);
+        span.style.fontWeight = '400';
+        span.style.letterSpacing = '0px';
+        span.dataset.devStyle = '1';
+      } else if (span.dataset.devStyle) {
+        span.style.fontFamily = face.cssFamily;
+        span.style.fontWeight = face.cssWeight;
+        span.style.letterSpacing = '';
+        delete span.dataset.devStyle;
+      } else if (face.cssFamily.startsWith('"ImagesKart PDF Embedded') && span.style.fontFamily !== face.cssFamily) {
+        span.style.fontFamily = face.cssFamily;
+      }
     });
-  }, [fontsByKey, font]);
+  }, [fontsByKey, font, text, block, edit, devRunCSS, composing, inks]);
 
   // PDF rows need not have a uniform pitch (a wrapped table cell is a common example).
   // Move the existing inline runs onto their real baselines without replacing text nodes or
   // taking selection/IME away from the browser. Font ascent also differs from the CSS line box.
-  const keepsOriginalRows = text.split('\n').length === block.lines.length && edit?.fontSize === undefined;
+  const [fontEpoch, refreshMetrics] = useState(0);
+  useEffect(() => {
+    if (!_HAS_DEV.test(text) || !document.fonts) return;
+    const refresh = () => refreshMetrics(n => n + 1);
+    document.fonts.addEventListener('loadingdone', refresh);
+    return () => document.fonts.removeEventListener('loadingdone', refresh);
+  }, [text]);
+  const keepsOriginalRows = !customBox && text.split('\n').length === block.lines.length && edit?.fontSize === undefined;
   useLayoutEffect(() => {
     const element = editableRef.current;
     if (!element || composing) return;
@@ -583,18 +680,48 @@ const BlockEditor: React.FC<{
     // calibrate that reading space.
     if (Math.abs(block.angle) > 0.02) return;
     const spans = [...element.querySelectorAll<HTMLElement>('[data-pdf-line][data-pdf-run]')];
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) return;
+    // Calibrate against the original string, not the growing editable text.
+    // The PDF's horizontal scale then also applies to newly typed glyphs.
+    for (const span of spans) {
+      if (span.dataset.devFit) {
+        span.style.display = span.style.transform = span.style.transformOrigin = span.style.marginRight = '';
+        delete span.dataset.devFit;
+      }
+      if (!keepsOriginalRows || edit?.fontOverride || !_HAS_DEV.test(span.textContent ?? '')) continue;
+      const run = block.lines[Number(span.dataset.pdfLine)]?.runs[Number(span.dataset.pdfRun)];
+      if (!run || !(run.u1 > run.u0) || !_HAS_DEV.test(run.text)
+        || span.dataset.sourceRow !== span.dataset.pdfLine || run.fontKey !== span.dataset.font) continue;
+      const css = getComputedStyle(span);
+      context.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+      const width = context.measureText(run.text).width;
+      const factor = (run.u1 - run.u0) * displayScale * iosZoomGuard / width;
+      if (!Number.isFinite(factor) || factor < 0.5 || factor > 2) continue;
+      span.dataset.devFit = String(factor);
+      span.style.display = 'inline-block';
+      span.style.transformOrigin = 'left center';
+      span.style.transform = `scaleX(${factor})`;
+      span.style.marginRight = `${(factor - 1) * parseFloat(getComputedStyle(span).width)}px`;
+    }
     if (!keepsOriginalRows) {
       spans.forEach(span => { span.style.left = ''; span.style.top = ''; });
       return;
     }
-    const context = document.createElement('canvas').getContext('2d');
-    if (!context) return;
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     const scale = box.width / Number.parseFloat(style.width);
     if (!(scale > 0)) return;
     const unit = Number.parseFloat(style.fontSize) / block.fontSize;
     const u0 = Math.min(...block.lines.map(line => line.u0));
+    const rows = text.split('\n');
+    const shift = new Map<number, number>();
+    if (hasEdit && !edit?.fontOverride && block.direction !== 'rtl'
+      && (overlayAlign === 'left' || overlayAlign === 'justify')) {
+      block.lines.forEach((line, i) => {
+        if (spaceEditRow(line.text, rows[i])) shift.set(i, 0);
+      });
+    }
     // Read every rectangle first, then apply offsets, avoiding a layout per run while typing.
     const offsets = spans.map(span => {
       const line = block.lines[Number(span.dataset.pdfLine)];
@@ -603,12 +730,26 @@ const BlockEditor: React.FC<{
       const font = getComputedStyle(span);
       const size = Number.parseFloat(font.fontSize);
       context.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
-      const ascent = context.measureText('Hg').fontBoundingBoxAscent;
+      const ascent = context.measureText(span.dataset.devFit ? 'क' : 'Hg').fontBoundingBoxAscent;
       if (!Number.isFinite(ascent)) return null;
-      const rect = span.getBoundingClientRect();
-      const x = box.left + (run.u0 - u0) * unit * scale;
+      const range = span.dataset.devFit ? document.createRange() : null;
+      range?.selectNodeContents(span);
+      const rect = range?.getBoundingClientRect() ?? span.getBoundingClientRect();
+      // Preserve the PDF indent and the gaps between faces. Move only the runs
+      // after a space edit, using the width that the browser actually types.
+      const row = Number(span.dataset.pdfLine);
+      const delta = span.dataset.sourceRow === span.dataset.pdfLine ? shift.get(row) : undefined;
+      if (delta !== undefined) {
+        const value = (span.textContent ?? '').replace(/\u00a0/g, ' ');
+        const source = run.text.replace(/\u00a0/g, ' ');
+        const extra = (parseFloat(font.wordSpacing) || 0) + (parseFloat(font.letterSpacing) || 0);
+        const growth = context.measureText(value).width - context.measureText(source).width
+          + (value.length - source.length) * extra;
+        shift.set(row, delta + growth * (Number(span.dataset.devFit) || 1));
+      }
+      const x = box.left + ((run.u0 - u0) * unit + (delta ?? 0)) * scale;
       const baseline = box.top + (hitPadding + block.ascent + line.v - block.lines[0].v) * unit * scale;
-      return { span,
+      return { span, keepOrigin: delta !== undefined,
         left: ((Number.parseFloat(font.left) || 0) + (x - rect.left) / scale) / size,
         top: ((Number.parseFloat(font.top) || 0) + (baseline - rect.top) / scale - ascent) / size,
       };
@@ -616,10 +757,10 @@ const BlockEditor: React.FC<{
     offsets.forEach(offset => {
       if (!offset) return;
       offset.span.style.position = 'relative';
-      offset.span.style.left = hasEdit ? '' : `${offset.left}em`;
+      offset.span.style.left = hasEdit && !offset.keepOrigin && !originalRows?.[Number(offset.span.dataset.sourceRow)] ? '' : `${offset.left}em`;
       offset.span.style.top = `${offset.top}em`;
     });
-  }, [block, text, displayScale, keepsOriginalRows, hitPadding, showPreview, composing, hasEdit]);
+  }, [block, text, displayScale, keepsOriginalRows, hitPadding, showPreview, composing, hasEdit, originalRows, edit?.fontOverride, currentPreview, devRunCSS, fontEpoch, fontsByKey, iosZoomGuard, overlayAlign]);
 
   // The selection frame describes the text. The larger invisible target still accepts a finger
   // above or below it. Reading CSS sizes here also lets the frame grow with unwrapped typing.
@@ -631,8 +772,8 @@ const BlockEditor: React.FC<{
     const autoW = Number.parseFloat(style.width) / iosZoomGuard;
     const autoH = keepsOriginalRows ? block.height * displayScale
       : Number.parseFloat(style.height) / iosZoomGuard - hitPadding * displayScale * 2;
-    outline.style.width = `${customBox ? Math.max(customBox.w, autoW) : autoW}px`;
-    outline.style.height = `${customBox ? Math.max(customBox.h, autoH) : autoH}px`;
+    outline.style.width = `${customBox?.w ?? autoW}px`;
+    outline.style.height = `${customBox?.h ?? autoH}px`;
   }, [isActive, text, showPreview, currentPreview, block.height, displayScale, iosZoomGuard, keepsOriginalRows, hitPadding, customBox]);
 
   // A centred one-line heading grows both ways as it is typed, and a flush-right one grows
@@ -640,14 +781,14 @@ const BlockEditor: React.FC<{
   useLayoutEffect(() => {
     const element = editableRef.current;
     if (!element) return;
-    const anchored = isDirty && (overlayAlign === 'center' || overlayAlign === 'right')
+    const anchored = !customBox && isDirty && (overlayAlign === 'center' || overlayAlign === 'right')
       && block.lines.length === 1 && block.direction !== 'rtl' && !text.includes('\n');
     const base = Math.max(block.width, block.measure) * displayScale;
     const width = anchored ? Number.parseFloat(getComputedStyle(element).width) / iosZoomGuard : base;
     const shift = Math.min(0, overlayAlign === 'center' ? (base - width) / 2 : base - width);
     element.style.left = `${shift}px`;
     if (outlineRef.current) outlineRef.current.style.left = `${shift}px`;
-  }, [overlayAlign, block, text, displayScale, iosZoomGuard, isActive, showPreview, isDirty]);
+  }, [overlayAlign, block, text, displayScale, iosZoomGuard, isActive, showPreview, isDirty, dimensions]);
 
   const handleInput = useCallback(() => {
     const element = editableRef.current;
@@ -689,8 +830,8 @@ const BlockEditor: React.FC<{
         zIndex: isActive ? PARAGRAPH_ACTIVE_LAYER : hasOutgrownItsBox ? 1 : stackOrder,
       }}
     >
-      {isDirty && edit?.patch && (
-        <div
+      {isDirty && edit?.patch && patchBands.map((clipPath, index) => (
+        <div key={index}
           aria-hidden
           data-testid="pdf-block-patch"
           className="pointer-events-none absolute"
@@ -701,16 +842,16 @@ const BlockEditor: React.FC<{
             height: block.height * displayScale,
             backgroundColor: edit?.patch ? undefined : (edit?.patchColor ?? '#ffffff'),
             backgroundImage: edit?.patch ? `url(${edit.patch})` : undefined,
-            backgroundSize: '100% 100%',
+            backgroundSize: '100% 100%', clipPath,
           }}
         />
-      )}
+      ))}
       {isDirty && !edit?.patch && (
         <svg aria-hidden="true" data-testid="pdf-block-patch" className="pointer-events-none absolute"
           width={block.width * displayScale} height={block.height * displayScale}
           viewBox={`0 0 ${block.width} ${block.height}`} overflow="visible"
           style={{ left: 0, top: hitPadding * displayScale }}>
-          {block.lines.flatMap((line, lineIndex) => line.runs.map((run, runIndex) => (
+          {block.lines.flatMap((line, lineIndex) => originalRows?.[lineIndex] ? [] : line.runs.map((run, runIndex) => (
             <rect key={`${lineIndex}-${runIndex}`}
               x={run.u0 - Math.min(...block.lines.map(row => row.u0))}
               y={line.v - block.lines[0].v + block.ascent - run.fontSize * 0.82}
@@ -785,10 +926,11 @@ const BlockEditor: React.FC<{
           // computed font size clears iOS's threshold while the paragraph keeps its exact size.
           transform: iosZoomGuard > 1 ? `scale(${1 / iosZoomGuard})` : undefined,
           transformOrigin: '0 0',
+          boxSizing: customBox ? 'border-box' : undefined,
           width: customBox ? unit(customBox.w) : undefined,
-          minWidth: unit(Math.max(block.width, block.measure) * displayScale),
+          minWidth: customBox ? 0 : unit(Math.max(block.width, block.measure) * displayScale),
           height: !customBox && keepsOriginalRows ? unit((block.height + hitPadding * 2) * displayScale) : undefined,
-          minHeight: unit(Math.max((showPreview ? currentPreview!.height : block.height) * displayScale, customBox?.h ?? 0) + hitPadding * 2 * displayScale),
+          minHeight: unit((customBox?.h ?? (showPreview ? currentPreview!.height : block.height) * displayScale) + hitPadding * 2 * displayScale),
           paddingTop: unit(hitPadding * displayScale),
           paddingBottom: unit(hitPadding * displayScale),
           // An indent is a left-edge idea. Applied under centring or right alignment it adds to the
@@ -830,7 +972,7 @@ const BlockEditor: React.FC<{
       />
       {isActive && (
         <div ref={outlineRef} aria-hidden="true" data-testid="pdf-block-outline" className="pointer-events-none absolute"
-          style={{ left: 0, top: hitPadding * displayScale, borderRadius: 2,
+          style={{ zIndex: 2, left: 0, top: hitPadding * displayScale, borderRadius: 2,
             boxShadow: '0 0 0 2px var(--accent-rest, #2563eb)' }}>
         {isActive && enabled && (
           <div
@@ -853,27 +995,41 @@ const BlockEditor: React.FC<{
             onPointerDown={(event) => {
               event.stopPropagation();
               event.preventDefault();
+              const outline = outlineRef.current;
+              if (!outline || !event.isPrimary || event.button !== 0) return;
               const target = event.currentTarget;
-              target.setPointerCapture(event.pointerId);
-              const rect = outlineRef.current?.getBoundingClientRect();
-              const startX = event.clientX;
-              const startY = event.clientY;
-              const startW = rect ? rect.width : Math.max(block.width, block.measure) * displayScale;
-              const startH = rect ? rect.height : block.height * displayScale;
-              const onMove = (moveEvent: PointerEvent) => {
-                setCustomBox({
-                  w: Math.max(40, startW + (moveEvent.clientX - startX)),
-                  h: Math.max(18, startH + (moveEvent.clientY - startY)),
-                });
+              const { clientX, clientY, pointerId } = event;
+              const { width, height } = getComputedStyle(outline);
+              const w = parseFloat(width), h = parseFloat(height);
+              const angle = block.angle || 0;
+              const ratio = outline.getBoundingClientRect().width /
+                (Math.abs(Math.cos(angle)) * w + Math.abs(Math.sin(angle)) * h);
+              if (!(ratio > 0 && displayScale > 0)) return;
+              target.setPointerCapture(pointerId);
+              let next: BlockEditState['box'];
+              const move = (e: PointerEvent) => {
+                if (e.pointerId !== pointerId) return;
+                const dx = (e.clientX - clientX) / ratio, dy = (e.clientY - clientY) / ratio;
+                next = {
+                  w: Math.max(block.fontSize, (w + dx * Math.cos(angle) + dy * Math.sin(angle)) / displayScale),
+                  h: Math.max(block.fontSize, (h + dy * Math.cos(angle) - dx * Math.sin(angle)) / displayScale),
+                };
+                setDragBox(next);
               };
-              const onUp = () => {
-                target.removeEventListener('pointermove', onMove);
-                target.removeEventListener('pointerup', onUp);
-                target.removeEventListener('pointercancel', onUp);
+              const finish = (e: PointerEvent) => {
+                if (e.pointerId !== pointerId) return;
+                target.removeEventListener('pointermove', move);
+                for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+                  target.removeEventListener(name, finish);
+                if (next && e.type === 'pointerup') {
+                  onResize?.(block.id, { box: next });
+                  if (!onResize) return;
+                }
+                setDragBox(undefined);
               };
-              target.addEventListener('pointermove', onMove);
-              target.addEventListener('pointerup', onUp);
-              target.addEventListener('pointercancel', onUp);
+              target.addEventListener('pointermove', move);
+              for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+                target.addEventListener(name, finish);
             }}
           />
         )}
@@ -889,7 +1045,7 @@ const BlockEditor: React.FC<{
             <rect key={`highlight-${index}`} data-testid="pdf-block-highlight" x={box.left} y={box.top}
               width={box.right - box.left} height={box.bottom - box.top} fill={highlight.color} />
           ))}
-          {currentPreview.pieces.map((piece, index) => (
+          {currentPreview.pieces.map((piece, index) => originalRows?.[piece.lineIndex] ? null : (
             <text key={index} data-preview-line={piece.lineIndex}
               direction={block.direction}
               x={piece.x + (block.direction === 'rtl' ? piece.width : 0)} y={piece.y} textLength={piece.width > 0 ? piece.width : undefined}
@@ -921,7 +1077,7 @@ export const PdfTextBlockLayer: React.FC<Props> = ({
   coarsePointer,
   onActivate,
   onChange,
-  onBeginChange,
+  onBeginChange, onResize, devRunCSS,
 }) => {
   useI18n();
   const resolvedBlocks = useResolvedBlocks(blocks, fonts, edits, coarsePointer);
@@ -952,7 +1108,7 @@ export const PdfTextBlockLayer: React.FC<Props> = ({
           displayScale={displayScale}
           enabled={enabled}
           onActivate={onActivate}
-          onChange={onChange}
+          onChange={onChange} onResize={onResize} devRunCSS={devRunCSS}
           onBeginChange={onBeginChange}
         />
       ))}

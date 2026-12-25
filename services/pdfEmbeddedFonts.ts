@@ -113,6 +113,20 @@ const fontDescriptors = (pdf: PDFDocument): PDFDict[] => {
 };
 
 /** Read the original font stream, rather than PDF.js's browser-rewritten copy of it. */
+const INDIC_FONT_CATALOG: Record<string, string> = {
+  'Hind-Bold': 'Hind-Bold.ttf',
+  'Hind-Medium': 'Hind-Medium.ttf',
+  'Hind-Regular': 'Hind-Regular.ttf',
+  'Hind-SemiBold': 'Hind-SemiBold.ttf',
+  'Martel-Bold': 'Martel-Bold.ttf',
+  'Martel-Regular': 'Martel-Regular.ttf',
+  'Mukta-Bold': 'Mukta-Bold.ttf',
+  'Mukta-Regular': 'Mukta-Regular.ttf',
+  'NotoSansDevanagari-Regular': 'NotoSansDevanagari-Regular.ttf',
+  'TiroDevaHindi-Regular': 'TiroDevanagariHindi-Regular.ttf',
+  'TiroDevaMarathi-Regular': 'TiroDevanagariMarathi-Regular.ttf',
+};
+
 export const loadDocumentEmbeddedFonts = (file: File): Promise<void> => {
   const previous = loads.get(file);
   if (previous) return previous.promise;
@@ -124,12 +138,17 @@ export const loadDocumentEmbeddedFonts = (file: File): Promise<void> => {
     const programs = new Map<string, { face: ShapingFace & RebuildSource; restricted: boolean }>();
     documentPrograms.set(file, programs);
     const embeddedNames = new Set<string>();
+    const allFontNames = new Set<string>();
     documentEmbeddedNames.set(file, embeddedNames);
     for (const object of fontDescriptors(pdf)) {
       if (!load.active) return;
       // TeX writers often store the name as an indirect object.
       const nameObject = pdf.context.lookup(object.get(PDFName.of('FontName')));
       const name = nameObject instanceof PDFName ? nameObject.decodeText() : null;
+      if (name) {
+        allFontNames.add(name);
+        allFontNames.add(nameObject!.toString().slice(1));
+      }
       const streamRef = object.get(PDFName.of('FontFile2')) ?? object.get(PDFName.of('FontFile3'));
       if (name && (streamRef || object.get(PDFName.of('FontFile')))) {
         embeddedNames.add(name);
@@ -180,6 +199,21 @@ export const loadDocumentEmbeddedFonts = (file: File): Promise<void> => {
         // Some subsets lack a usable Unicode cmap or font program. Keep the existing fallback.
       }
     }
+    if (load.active && typeof document !== 'undefined' && typeof FontFace !== 'undefined') {
+      const pdfFaceSet = new Set([...embeddedNames, ...allFontNames].map(name => indicFaceName(name).toLowerCase()));
+      const base = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
+      for (const [psKey, fileName] of Object.entries(INDIC_FONT_CATALOG)) {
+        if (!load.active) break;
+        if (!pdfFaceSet.has(psKey.toLowerCase())) continue;
+        try {
+          const response = await fetch(`${base}fonts/indic/${fileName}`);
+          if (response.ok && load.active) {
+            const picked = new File([await response.arrayBuffer()], fileName);
+            await registerIndicFace(file, psKey, 'नाम नया जन्म तिथि', picked, load);
+          }
+        } catch { /* Keep the original subset and manual font picker available. */ }
+      }
+    }
     if (load.active) documentFonts.set(file, matched);
   })().catch(() => { if (load.active) documentFonts.set(file, new Map()); });
   loads.set(file, load);
@@ -201,6 +235,7 @@ export const releaseDocumentEmbeddedFonts = (file: File): void => {
   }
   loads.delete(file);
   documentFonts.delete(file);
+  localIndicFaces.delete(file);
   documentPrograms.delete(file);
   documentEmbeddedNames.delete(file);
   rebuiltFonts.delete(file);
@@ -256,6 +291,99 @@ export const canDrawEmbeddedText = (text: string, id: EmbeddedPdfFontId): boolea
     return true;
   } catch {
     return false;
+  }
+};
+
+// Only PDF subset and encoding decorations are interchangeable. Never
+// remove weight, width, italic or language suffixes from the PostScript name.
+export const indicFaceName = (name: string) => name.replace(/^\//, '')
+  .replace(/#([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))
+  .replace(/^[A-Z]{6}\+/, '').replace(/-Identity-[HV]$/i, '').trim();
+
+const localIndicFaces = new WeakMap<File, Map<string, EmbeddedPdfFontId>>();
+export const hasLocalIndicFace = (file: File | undefined, psName: string | undefined): boolean =>
+  Boolean(file && psName && localIndicFaces.get(file)?.has(indicFaceName(psName)));
+const rawCoverage = new WeakMap<ShapingFace, Set<number>>();
+const supportsIndic = (face: ShapingFace) => {
+  try {
+    const gsub = (face as ShapingFace & { GSUB?: { scriptList?: Array<{ tag: string }> } }).GSUB;
+    return !!gsub?.scriptList?.some(s => s.tag === 'dev2' || s.tag === 'deva');
+  } catch { return false; }
+};
+
+// A fontkit lookup repaired in memory is not part of the raw CSS FontFace.
+// Check both the actual cmap and browser registration before using it for typing.
+export const browserShapesIndic = (id: EmbeddedPdfFontId, text: string) => {
+  const font = fonts.get(id);
+  if (!font || (typeof document !== 'undefined' && !font.browserFace)) return false;
+  const face = font.face;
+  if (!supportsIndic(face)) return false;
+  try {
+    let coverage = rawCoverage.get(face);
+    if (!coverage) {
+      coverage = new Set((face as ShapingFace & { characterSet: number[] }).characterSet);
+      rawCoverage.set(face, coverage);
+    }
+    return [...text].every(c => /[\s\u200c\u200d]/u.test(c) || coverage!.has(c.codePointAt(0)!));
+  } catch { return false; }
+};
+
+export const matchingIndicFace = (file: File | undefined, psName: string | undefined, text: string) => {
+  if (!file || !psName) return null;
+  const key = indicFaceName(psName);
+  const existing = documentFonts.get(file);
+  if (!key || !existing) return null;
+  const candidates = new Set<EmbeddedPdfFontId>();
+  const local = localIndicFaces.get(file)?.get(key);
+  if (local) candidates.add(local);
+  const exact = existing.get(psName);
+  if (exact) candidates.add(exact);
+  for (const [name, id] of existing) if (indicFaceName(name) === key) candidates.add(id);
+  let exportOnly: EmbeddedPdfFontId | null = null;
+  for (const id of candidates) {
+    const font = fonts.get(id);
+    if (!font || font.face.cff || !supportsIndic(font.face) || !canDrawEmbeddedText(text, id)) continue;
+    if (browserShapesIndic(id, text)) return id;
+    exportOnly ??= id;
+  }
+  return exportOnly;
+};
+
+// A user-supplied full face is scoped to this document and is never uploaded.
+// Only accept a matching TrueType program that permits editable embedding.
+export const attachIndicFace = async (file: File, psName: string, text: string, picked: File) => {
+  const key = indicFaceName(psName);
+  if (!key || !picked.size || picked.size > 32 * 1024 * 1024) throw new Error('Invalid font');
+  await loadDocumentEmbeddedFonts(file);
+  const load = loads.get(file);
+  if (!load?.active) throw new Error('Closed document');
+  return registerIndicFace(file, key, text, picked, load);
+};
+
+const registerIndicFace = async (file: File, key: string, text: string, picked: File, load: Load) => {
+  const bytes = new Uint8Array(await picked.arrayBuffer());
+  if (bytes[0] !== 0 || bytes[1] !== 1 || bytes[2] !== 0 || bytes[3] !== 0) throw new Error('Use TrueType');
+  const face = createFontFace<ShapingFace>(await loadFontkit(), bytes);
+  if (!face || !programEmbeds(face) || face.cff || restrictedFont(face) || face['OS/2']?.fsType?.viewOnly
+    || !browserCanDrawFont(face) || !supportsIndic(face)
+    || !face.postscriptName || indicFaceName(face.postscriptName) !== key) throw new Error('Font mismatch');
+  const id: EmbeddedPdfFontId = `Embedded${nextFont++}`;
+  const cssFamily = `PDF Chef ${id}`;
+  const browserFace = new FontFace(cssFamily, bytes.slice().buffer);
+  await browserFace.load();
+  if (!load.active || loads.get(file) !== load) throw new Error('Closed document');
+  fonts.set(id, { bytes, face, cssFamily, browserFace });
+  try {
+    if (!canDrawEmbeddedText(text, id) || !browserShapesIndic(id, text)) throw new Error('Missing glyphs');
+    document.fonts.add(browserFace);
+    load.ids.add(id);
+    const local = localIndicFaces.get(file) ?? new Map<string, EmbeddedPdfFontId>();
+    local.set(key, id);
+    localIndicFaces.set(file, local);
+  } catch (error) {
+    fonts.delete(id);
+    inkCache.delete(id);
+    throw error;
   }
 };
 

@@ -26,7 +26,7 @@ import { serializeEditorState } from '../../services/pdfEditorSnapshot';
 import { getPdfRenderScale } from '../../services/pdfPageGeometry';
 import { layoutParagraphLines, measureParagraphText, paragraphLineOrigins } from '../../services/pdfParagraphLayout';
 import {
-  embeddedPdfFont,
+  embeddedPdfFont, attachIndicFace, browserShapesIndic, hasLocalIndicFace, indicFaceName,
   loadDocumentEmbeddedFonts,
   loadStandInFonts,
   matchingEditFont,
@@ -45,10 +45,10 @@ import {
   hasDevanagari,
   hasUnshapedIndicScript,
   legacyFallbackBold,
-  loadDevanagariFonts,
+  loadDevanagariFonts, devanagariFontId,
   loadDocumentDevanagariFonts,
   measureDevanagariText,
-  selectDevanagariFont,
+  selectDevanagariFont, matchingDevanagariFont,
   type DevanagariFontId,
 } from '../../services/pdfDevanagari';
 import { legacyGlyphs } from '../../services/pdfDevanagariLegacy';
@@ -88,13 +88,14 @@ import {
   samplePageBlockColors,
   blockRange,
   clearFindHighlights,
-  hasParagraphRestyle,
+  hasParagraphRestyle, originalRowMask,
   paintFindHighlights,
   scrollBlockIntoViewport,
   useKeyboardSafeFocus,
   type BlockColors,
   type BlockEditState,
   type BlockTextPreview,
+  type DevRunCSS,
 } from './PdfTextBlockLayer';
 import { PdfFindReplace } from './PdfFindReplace';
 import { PdfParagraphInspector } from './PdfParagraphInspector';
@@ -413,12 +414,14 @@ const PDFPage: React.FC<{
   onPagePress: (position: { x: number; y: number; keyboard?: boolean }) => void;
   blockEdits: Record<string, BlockEditState>;
   blockPreviews: Record<string, BlockTextPreview>;
+  devRunCSS: DevRunCSS;
   activeBlockId: string | null;
   coarsePointer: boolean;
   cachedText?: (pageIndex: number) => PageTextBlocks | undefined;
   onBlocksReady: (pageIndex: number, blocks: PageTextBlocks, colors: Record<string, BlockColors>) => void;
   onActivateBlock: (blockId: string | null) => void;
   onBlockChange: (blockId: string, text: string) => void;
+  onBlockResize?: (id: string, updates: Pick<BlockEditState, 'box'>) => void;
   onBeginBlockChange: (blockId: string) => void;
   insertMode: 'text' | 'shape' | 'flow' | null;
   placementLabel: string;
@@ -439,14 +442,14 @@ const PDFPage: React.FC<{
   onFormValueChange,
   onPagePress,
   blockEdits,
-  blockPreviews,
+  blockPreviews, devRunCSS,
   activeBlockId,
   coarsePointer,
   cachedText,
   onBlocksReady,
   onActivateBlock,
   onBlockChange,
-  onBeginBlockChange,
+  onBeginBlockChange, onBlockResize,
   insertMode,
   placementLabel,
   zoom,
@@ -624,7 +627,7 @@ const PDFPage: React.FC<{
         <SharpPageLayer source={{ pdfDoc }} pageIndex={pageIndex} zoom={displayScale} />
         <PdfTextBlockLayer
           blocks={visibleTextBlocks}
-          fonts={blockFonts}
+          fonts={blockFonts} devRunCSS={devRunCSS}
           edits={blockEdits}
           previews={blockPreviews}
           colors={blockColors}
@@ -633,7 +636,7 @@ const PDFPage: React.FC<{
           enabled={!insertMode}
           coarsePointer={coarsePointer}
           onActivate={onActivateBlock}
-          onChange={onBlockChange}
+          onChange={onBlockChange} onResize={onBlockResize}
           onBeginChange={onBeginBlockChange}
         />
         {Object.entries<BlockTextPreview>(blockPreviews).map(([id, preview]) => {
@@ -1304,6 +1307,100 @@ const ResizableElement: React.FC<any> = ({ element, isSelected, onSelect, onUpda
   );
 };
 
+const NON_DEVANAGARI_SCRIPT_RE = /(?:Tamil|Telugu|Kannada|Malayalam|Bengali|Gujarati|Gurmukhi|Oriya|Sinhala|Thai|Arabic|Hebrew|Ethiopic|Georgian|Armenian|Myanmar|Khmer|Lao|Tibetan|CJK|JP|KR|SC|TC)/i;
+
+// When a Devanagari edit lands on a punctuation/digit run (e.g. a comma tagged with
+// NotoSerifTamil-Regular), inherit the block's actual Devanagari fontKey instead.
+const devanagariFontKeyFor = (
+  source: File | undefined,
+  page: PageTextBlocks | undefined,
+  block: PdfTextBlock,
+  key: string,
+  text: string,
+): string => {
+  const current = key || block.fontKey;
+  if (!page || !hasDevanagari(text)) return current;
+  if (page.legacyFonts?.has(current)) return current;
+  const currentPs = page.fonts.get(current)?.psName;
+  if (currentPs && !NON_DEVANAGARI_SCRIPT_RE.test(currentPs) && matchingDevanagariFont(source, currentPs, text)) {
+    return current;
+  }
+  const blockKeys: string[] = [];
+  const seen = new Set<string>();
+  const addKey = (candidate: string | undefined) => {
+    if (!candidate || seen.has(candidate)) return;
+    seen.add(candidate);
+    blockKeys.push(candidate);
+  };
+  for (const line of block.lines) {
+    for (const run of line.runs) {
+      if (hasDevanagari(run.text)) addKey(run.fontKey);
+    }
+  }
+  addKey(block.fontKey);
+  for (const candidate of blockKeys) {
+    if (page.legacyFonts?.has(candidate)) return candidate;
+    const ps = page.fonts.get(candidate)?.psName;
+    if (!ps || NON_DEVANAGARI_SCRIPT_RE.test(ps)) continue;
+    const id = matchingDevanagariFont(source, ps, text);
+    if (id && browserShapesIndic(id, text)) return candidate;
+  }
+  for (const candidate of blockKeys) {
+    const ps = page.fonts.get(candidate)?.psName;
+    if (!ps || NON_DEVANAGARI_SCRIPT_RE.test(ps)) continue;
+    if (matchingDevanagariFont(source, ps, text)) return candidate;
+  }
+  for (const [pageKey, desc] of page.fonts.entries()) {
+    if (!desc.psName || NON_DEVANAGARI_SCRIPT_RE.test(desc.psName)) continue;
+    const id = matchingDevanagariFont(source, desc.psName, text);
+    if (id && browserShapesIndic(id, text)) return pageKey;
+  }
+  if (!currentPs || NON_DEVANAGARI_SCRIPT_RE.test(currentPs) || !seen.has(current)) {
+    const firstValid = blockKeys.find((candidate) => {
+      const ps = page.fonts.get(candidate)?.psName;
+      return Boolean(ps && !NON_DEVANAGARI_SCRIPT_RE.test(ps));
+    });
+    if (firstValid) return firstValid;
+  }
+  return current;
+};
+
+// Keep a Noto Hindi run when the user inserts Latin letters. The browser
+// uses a font stack while preview and save need individual shaped pieces.
+const mixedNoto = (
+  source: File | undefined, page: PageTextBlocks | undefined, block: PdfTextBlock, key: string, text: string,
+) => {
+  if (!source || !page || !hasDevanagari(text) || !/\p{Script=Latin}/u.test(text)) return null;
+  const ps = page.fonts.get(key)?.psName;
+  if (!ps || indicFaceName(ps) !== 'NotoSansDevanagari-Regular' || page.legacyFonts?.has(key)) return null;
+  const parts = text.split(/((?:\p{Script=Latin}\p{M}*)+)/u).filter(Boolean);
+  const latin = parts.filter(v => /^\p{Script=Latin}/u.test(v));
+  const hindi = parts.filter(v => !/^\p{Script=Latin}/u.test(v)).join('');
+  const id = matchingDevanagariFont(source, ps, hindi);
+  if (!id || !browserShapesIndic(id, hindi) || matchingDevanagariFont(source, ps, text)) return null;
+  // Prefer an existing Latin face from the same row, then another row in this block.
+  const candidates = block.lines.flatMap(line => line.runs.filter(run =>
+    run.fontKey && run.fontKey !== key && !hasDevanagari(run.text) && /\p{Script=Latin}/u.test(run.text)
+    && !page.legacyFonts?.has(run.fontKey)).map(run => ({
+      key: run.fontKey, local: line.runs.some(other => other.fontKey === key),
+    }))).sort((a, b) => Number(b.local) - Number(a.local));
+  let latinKey = key;
+  let latinFamily: DevanagariFontId | undefined;
+  for (const candidate of candidates) {
+    const name = page.fonts.get(candidate.key)?.psName;
+    const face = matchingDevanagariFont(source, name, latin.join(''));
+    if (face && embeddedPdfFont(face)?.browserFace
+      && latin.every(v => matchingDevanagariFont(source, name, v) === face)) {
+      latinKey = candidate.key;
+      latinFamily = face;
+      break;
+    }
+  }
+  return { id, latinFamily, parts: parts.map(value => ({
+    text: value, fontKey: /^\p{Script=Latin}/u.test(value) ? latinKey : key,
+  })) };
+};
+
 export const EditPDF: React.FC = () => {
   const screen = useToolScreen();
   const { locale } = useI18n();
@@ -1332,6 +1429,8 @@ export const EditPDF: React.FC = () => {
   const [groupingVersion, setGroupingVersion] = useState(0);
   const [devanagariFontsVersion, setDevanagariFontsVersion] = useState(0);
   const [embeddedFontsVersion, setEmbeddedFontsVersion] = useState(0);
+  const [faceError, setFaceError] = useState<string | null>(null);
+  useEffect(() => setFaceError(null), [activeBlockId, file?.file]);
   const [devanagariFontError, setDevanagariFontError] = useState(false);
   const [pagesWithoutText, setPagesWithoutText] = useState<number[]>([]);
   const [findOpen, setFindOpen] = useState(false);
@@ -2765,6 +2864,40 @@ export const EditPDF: React.FC = () => {
     return () => { active = false; };
   }, [blocksVersion, blockEdits, elements, file?.file]);
 
+  // A PDF subset covers one run. Text from other runs, including the English
+  // heading, must not disqualify the face used for this Hindi run.
+  const devRunCSS = useCallback<DevRunCSS>((block, edit, key, text, resolved) => {
+    const source = file?.file;
+    if (!source || !devanagariFontsReady() || !documentDevanagariFontsReady(source)) return undefined;
+    const page = pageTextRef.current.get(block.pageIndex);
+    const override = edit?.fontOverride;
+    const preserve = !override?.klass && override?.bold == null && override?.italic == null;
+    const effectiveKey = preserve && hasDevanagari(text)
+      ? devanagariFontKeyFor(source, page, block, key || block.fontKey, text)
+      : (key || block.fontKey);
+    const descriptor = page?.fonts.get(effectiveKey);
+    const legacy = preserve && !edit?.destination ? page?.legacyFonts?.get(effectiveKey) : undefined;
+    const bold = override?.bold ?? descriptor?.bold ?? false;
+    if (preserve && !legacy) {
+      const mixed = mixedNoto(source, page, block, effectiveKey, text);
+      if (mixed) {
+        const latin = mixed.latinFamily ?? selectDevanagariFont(source, descriptor?.psName,
+          mixed.parts.filter(p => /\p{Script=Latin}/u.test(p.text)).map(p => p.text).join(''),
+          resolved.klass, bold, true);
+        const primary = devanagariCssFamily(mixed.id).replace(/,\s*sans-serif$/, '');
+        return primary + ', ' + devanagariCssFamily(latin);
+      }
+    }
+    const family = selectDevanagariFont(source, descriptor?.psName, text,
+      legacy ? 'sans-serif' : override?.klass ?? resolved.klass,
+      legacy ? legacyFallbackBold(legacy, bold) : bold, preserve);
+    if (!canShapeDevanagari(text, family)) return undefined;
+    if (family.startsWith('Embedded') && !browserShapesIndic(family as `Embedded${number}`, text)) {
+      return devanagariCssFamily(devanagariFontId(resolved.klass, bold));
+    }
+    return devanagariCssFamily(family);
+  }, [file?.file, blocksVersion, devanagariFontsVersion, embeddedFontsVersion]);
+
   const buildParagraphPlans = useCallback((edits: Record<string, BlockEditState>) => {
     return (Object.values(edits) as BlockEditState[]).map((edit) => {
       const block = blockIndexRef.current.get(edit.blockId);
@@ -2790,7 +2923,7 @@ export const EditPDF: React.FC = () => {
         runFontCache.set(fontKey, entry);
         return entry;
       };
-      const restyled = Boolean(edit.fontOverride?.klass)
+      const restyled = !!edit.box || Boolean(edit.fontOverride?.klass)
         || edit.fontOverride?.bold != null
         || edit.fontOverride?.italic != null
         || (edit.fontSize !== undefined && edit.fontSize !== block.fontSize)
@@ -2800,7 +2933,16 @@ export const EditPDF: React.FC = () => {
       const devanagari = hasDevanagari(block.text) || hasDevanagari(edit.text);
       const preserveOriginal = !edit.fontOverride?.klass
         && edit.fontOverride?.bold == null && edit.fontOverride?.italic == null;
-      const rawLines = edit.segments ?? edit.text.split('\n').map((line) => [{ text: line, fontKey: block.fontKey }]);
+      const inputLines: StyledSegment[][] = edit.segments ?? edit.text.split('\n').map((line) => [{ text: line, fontKey: block.fontKey }]);
+      const rawLines = !devanagari || !preserveOriginal ? inputLines : inputLines.map(line =>
+        line.flatMap(segment => {
+          const effectiveKey = hasDevanagari(segment.text)
+            ? devanagariFontKeyFor(file?.file, pageText, block, segment.fontKey || block.fontKey, segment.text)
+            : (segment.fontKey || block.fontKey);
+          const normalizedSegment = effectiveKey === segment.fontKey ? segment : { ...segment, fontKey: effectiveKey };
+          const mixed = mixedNoto(file?.file, pageText, block, effectiveKey, normalizedSegment.text);
+          return mixed ? mixed.parts.map(piece => ({ ...normalizedSegment, ...piece })) : [normalizedSegment];
+        }));
       const embeddedFor = (fontKey: string, text: string) => preserveOriginal
         ? matchingEditFont(file?.file, pageText?.fonts.get(fontKey), text) : null;
       // The standard face a run falls back to, as `toFace` builds it.
@@ -2813,9 +2955,11 @@ export const EditPDF: React.FC = () => {
           italic: edit.fontOverride?.italic ?? face.descriptor?.italic ?? face.resolved.cssStyle === 'italic',
         };
       };
+      const firstDev = devanagari ? rawLines.flat().find(segment => hasDevanagari(segment.text)) : undefined;
+      const sample = firstDev?.fontKey ? runFont(firstDev.fontKey) : { descriptor, resolved: font };
       const devanagariId = selectDevanagariFont(
-        file?.file, descriptor?.psName, edit.text,
-        edit.fontOverride?.klass ?? font?.klass ?? 'sans-serif', edit.fontOverride?.bold ?? descriptor?.bold ?? false,
+        file?.file, sample.descriptor?.psName, firstDev?.text ?? edit.text,
+        edit.fontOverride?.klass ?? sample.resolved?.klass ?? 'sans-serif', edit.fontOverride?.bold ?? sample.descriptor?.bold ?? false,
         preserveOriginal,
       );
       const proposed: BlockEditPlan = false
@@ -2880,14 +3024,12 @@ export const EditPDF: React.FC = () => {
         && standInFor(standardFaceFor(block.fontKey), edit.text)
         ? { mode: 'reflow', reason: 'This text cannot be rewritten in place here, so it is redrawn.' }
         : planned;
-      if (devanagari && (!devanagariFontsReady() || !canShapeDevanagari(edit.text, devanagariId))) {
+      if (devanagari && !devanagariFontsReady()) {
         return {
           edit, block,
           plan: { mode: 'blocked' as const, reason: devanagariFontError
             ? 'The Devanagari fonts could not be loaded.'
-            : !devanagariFontsReady()
-              ? 'Loading Devanagari fonts…'
-              : 'The selected Devanagari font cannot draw part of this paragraph.' },
+            : 'Loading Devanagari fonts…' },
           font, descriptor, reflow: null,
         };
       }
@@ -2922,7 +3064,9 @@ export const EditPDF: React.FC = () => {
       const legacyBlock = devanagari && block.lines.some(line => line.runs.some(run => pageText?.legacyFonts?.has(run.fontKey)));
       const keepLegacyRows = legacyBlock && preserveOriginal && !edit.destination && lines.length === block.lines.length
         && !hasParagraphRestyle(edit, blockColorsRef.current[edit.blockId]?.ink);
-      const changedRows = block.lines.map((line, i) => !keepLegacyRows || styledLineText(lines[i]) !== line.text);
+      const originalRows = originalRowMask(block, edit);
+      const changedRows = block.lines.map((line, i) => originalRows
+        ? !originalRows[i] : !keepLegacyRows || styledLineText(lines[i]) !== line.text);
       const clearanceKey = `${block.id}:${devanagari}:${changedRows.map(Number).join('')}`;
       if (false && unsafeClearances.has(clearanceKey)) {
         return { edit, block, font, descriptor, reflow: null, plan: {
@@ -2944,15 +3088,18 @@ export const EditPDF: React.FC = () => {
       const faceFor = (fontKey: string) => (!preserveOriginal || !fontKey
         ? { descriptor, resolved }
         : runFont(fontKey));
-      const toFace = (fontKey: string, text = edit.text): ParagraphFace => {
-        const face = faceFor(fontKey);
-        const legacy = devanagari && preserveOriginal && !edit.destination ? pageText?.legacyFonts?.get(fontKey || block.fontKey) : undefined;
+      const toFace = (fontKey: string, text: string): ParagraphFace => {
+        const effectiveKey = devanagari && preserveOriginal && hasDevanagari(text)
+          ? devanagariFontKeyFor(file?.file, pageText, block, fontKey || block.fontKey, text)
+          : (fontKey || block.fontKey);
+        const face = faceFor(effectiveKey);
+        const legacy = devanagari && preserveOriginal && !edit.destination ? pageText?.legacyFonts?.get(effectiveKey) : undefined;
         const bold = edit.fontOverride?.bold ?? face.descriptor?.bold ?? false;
         if (devanagari) return {
           legacy,
-          key: fontKey || block.fontKey,
+          key: effectiveKey,
           family: selectDevanagariFont(
-            file?.file, face.descriptor?.psName, edit.text,
+            file?.file, face.descriptor?.psName, text,
             legacy ? 'sans-serif' : edit.fontOverride?.klass ?? face.resolved.klass,
             legacy ? legacyFallbackBold(legacy, bold) : bold,
             preserveOriginal,
@@ -2974,8 +3121,8 @@ export const EditPDF: React.FC = () => {
       };
       // A redraw changes how the PDF stores the text, not where its line breaks belong.
       // Use the same explicit rows as contentEditable, even when a line exceeds its old width.
-      if (devanagari && lines.some((line) => line.some((segment) =>
-        !canShapeDevanagari(segment.text, toFace(segment.fontKey).family as DevanagariFontId)))) {
+      if (devanagari && lines.some((line, i) => changedRows[i] !== false && line.some((segment) =>
+        !canShapeDevanagari(segment.text, toFace(segment.fontKey, segment.text).family as DevanagariFontId)))) {
         return {
           edit, block, plan: { mode: 'blocked' as const, reason: 'No available Devanagari font can draw this paragraph.' },
           font: resolved, descriptor, reflow: null,
@@ -2989,7 +3136,7 @@ export const EditPDF: React.FC = () => {
       // whole line of a heading to Helvetica.
       const fallbackWords = new Set<string>();
       const drawLines: StyledSegment[][] = !preserveOriginal ? lines : lines.map((line) => line.flatMap((segment) => {
-        const legacy = devanagari && toFace(segment.fontKey).legacy;
+        const legacy = devanagari && toFace(segment.fontKey, segment.text).legacy;
         if (devanagari && !legacy) return [segment];
         const canDraw = (text: string) => legacy ? Boolean(legacyGlyphs(text, legacy)) : Boolean(embeddedFor(segment.fontKey, text));
         if (!segment.text.trim() || canDraw(segment.text)) return [segment];
@@ -3039,7 +3186,7 @@ export const EditPDF: React.FC = () => {
         }
       }
       const lineHeight = Math.max(fontSize, block.leading * (fontSize / block.fontSize));
-      const wrapWidth = (() => {
+      const wrapWidth = edit.box?.w ?? (() => {
         const pageWidth = pageText?.pageWidth ?? block.left + block.measure;
         if (block.align === 'center' && !devanagari && block.direction !== 'rtl') {
           // Centred lines are set one by one (a cover, a title, a heading), and the text box keeps
@@ -3137,8 +3284,8 @@ export const EditPDF: React.FC = () => {
           drawLines[i] = drawLines[i].map(segment => ({ ...segment, fontSize: (segment.fontSize ?? block.fontSize) * fit }));
         }
       }
-      const flowed = block.direction === 'rtl' || !evenRows || keepLegacyRows ? drawLines
-        : flowStyledLines(drawLines, measureSegment, wrapWidth, softBreaks);
+      const flowed = block.direction === 'rtl' || (!evenRows && !edit.box) || keepLegacyRows || originalRows ? drawLines
+        : flowStyledLines(drawLines, measureSegment, wrapWidth, edit.box ? [] : softBreaks);
       // Rows keep where the PDF started them. In a centred or right-aligned paragraph a row that
       // grew past the paragraph's edge from there is aligned again instead, on its own baseline,
       // rather than pushed off the page.
@@ -3154,16 +3301,16 @@ export const EditPDF: React.FC = () => {
         // its right edge all the same.
         const rowWidth = flowed[index].reduce((sum, segment) => sum + (devanagari
           ? measureDevanagariText(segment.text, toFace(segment.fontKey, segment.text).family as DevanagariFontId,
-            ((segment as StyledSegment).fontSize ?? block.fontSize) * fontSize / block.fontSize, toFace(segment.fontKey).legacy)
+            ((segment as StyledSegment).fontSize ?? block.fontSize) * fontSize / block.fontSize, toFace(segment.fontKey, segment.text).legacy)
           : measureSegment(segment.text, segment as StyledSegment)), 0);
-        if (flowed.length === block.lines.length) {
+        if (!edit.box && flowed.length === block.lines.length) {
           // Even a row whose words did not change: redrawn in a stand-in face it is wider or
           // narrower than the PDF drew it, and only its own centre or right edge keeps it aligned.
           const line = block.lines[index];
           const own = line.u1 - line.u0;
           return { ...origin, x: (origin.x ?? 0) + (block.align === 'center' ? (own - rowWidth) / 2 : own - rowWidth) };
         }
-        return { ...origin, x: block.align === 'center' ? (block.measure - rowWidth) / 2 : block.measure - rowWidth };
+        return { ...origin, x: block.align === 'center' ? ((edit.box?.w ?? block.measure) - rowWidth) / 2 : (edit.box?.w ?? block.measure) - rowWidth };
       });
       const height = flowed.length === block.lines.length && fontSize === block.fontSize
         ? block.height
@@ -3183,7 +3330,7 @@ export const EditPDF: React.FC = () => {
       const firstU = Math.min(...block.lines.map((line) => line.u0));
       const scale = fontSize / block.fontSize;
       const besideText = Math.abs(block.angle) <= 0.02 && flowed.some((row, index) => {
-        if (keepLegacyRows && !changedRows[index]) return false;
+        if (!changedRows[index]) return false;
         const origin = lineOrigins[index];
         if (origin?.x === undefined) return false;
         const start = firstU + origin.x;
@@ -3218,7 +3365,7 @@ export const EditPDF: React.FC = () => {
       };
     }).filter((entry): entry is NonNullable<typeof entry> => entry !== null)
       .filter((entry) => entry.plan.mode !== 'unchanged');
-  }, [devanagariFontError, file?.file, embeddedFontsVersion, changesForbidden, unsafeRewritePages, unsafeClearances]);
+  }, [devanagariFontError, file?.file, devanagariFontsVersion, embeddedFontsVersion, changesForbidden, unsafeRewritePages, unsafeClearances]);
 
   /**
    * Fetch a paragraph's background only when something will actually draw it.
@@ -3303,7 +3450,7 @@ export const EditPDF: React.FC = () => {
     const previews: Record<string, BlockTextPreview> = {};
     plans.forEach(({ edit, block, plan, reflow }) => {
       if (plan.mode === 'blocked') return;
-      const width = Math.max(block.width, block.measure);
+      const width = edit.box?.w ?? Math.max(block.width, block.measure);
       if (reflow) {
         const lines = reflow.lines.map((line) => line.map((segment) => ({
           text: segment.text, face: reflow.toFace(segment.fontKey, segment.text),
@@ -3327,9 +3474,10 @@ export const EditPDF: React.FC = () => {
             return { ...piece, tracking: piece.face.tracking, skew: piece.face.skew, spans: piece.color ? [{ text: piece.text, color: piece.color }] : undefined, font: {
               ...FALLBACK_RESOLVED_FONT,
               cssFamily: reflow.devanagari
-                ? (String(piece.face.family).startsWith('Martel')
-                  ? devanagariCssFamily(piece.face.family as DevanagariFontId)
-                  : `"Noto Sans Devanagari", ${devanagariCssFamily(piece.face.family as DevanagariFontId)}`)
+                ? String(piece.face.family).startsWith('Embedded') && hasDevanagari(piece.text)
+                  && !browserShapesIndic(piece.face.family as `Embedded${number}`, piece.text)
+                  ? devanagariCssFamily(devanagariFontId(reflow.faceFor(piece.face.key || block.fontKey).resolved.klass, !!piece.face.bold))
+                  : devanagariCssFamily(piece.face.family as DevanagariFontId)
                 : ownFamily ? `"${ownFamily}", sans-serif`
                 : piece.face.family === 'TimesRoman' ? '"Times New Roman", Times, serif'
                 : piece.face.family === 'Courier' ? '"Courier New", Courier, monospace' : 'Arial, Helvetica, sans-serif',
@@ -4053,7 +4201,59 @@ export const EditPDF: React.FC = () => {
     && activeBlockPreview.pieces.some((piece) => piece.x + piece.width > activeBlockPreview.width + 0.5))
     || Boolean(activePlan?.reflow?.besideText);
 
+  // Offer the exact face only for an edited run that actually needs it.
+  const requestedFace = useMemo(() => {
+    const flow = activePlan?.reflow;
+    const edit = activePlan?.edit;
+    if (!activeBlock || !flow?.devanagari || !edit || edit.text !== activeBlockEdit?.text
+      || edit.fontOverride?.klass || edit.fontOverride?.bold != null || edit.fontOverride?.italic != null) return null;
+    for (const [index, line] of flow.lines.entries()) {
+      if (flow.changedRows[index] === false) continue;
+      for (const segment of line) {
+        if (!hasDevanagari(segment.text)) continue;
+        const face = flow.toFace(segment.fontKey, segment.text);
+        if (face.legacy || (String(face.family).startsWith('Embedded')
+          && browserShapesIndic(face.family as `Embedded${number}`, segment.text))) continue;
+        const effectiveKey = devanagariFontKeyFor(
+          file?.file, pageTextRef.current.get(activeBlock.pageIndex), activeBlock, segment.fontKey || activeBlock.fontKey, segment.text,
+        );
+        const psName = flow.faceFor(effectiveKey).descriptor?.psName;
+        if (!psName || !indicFaceName(psName) || NON_DEVANAGARI_SCRIPT_RE.test(psName)) continue;
+        if (hasLocalIndicFace(file?.file, psName)) continue;
+        const devOnly = segment.text.replace(/[^\p{Script=Devanagari}\s\u200c\u200d]/gu, '').trim();
+        if (devOnly) {
+          const devId = matchingDevanagariFont(file?.file, psName, devOnly);
+          if (devId && browserShapesIndic(devId, devOnly)) continue;
+        }
+        return { psName, text: segment.text };
+      }
+    }
+    return null;
+  }, [activePlan, activeBlock, activeBlockEdit, file?.file, devanagariFontsVersion, embeddedFontsVersion]);
   const paragraphInspector = (compact: boolean) => (activeBlock ? (
+    <>
+    {requestedFace && <div className="px-3 py-1 text-xs" role="status">
+      <span>Substitute font in use. </span>
+      <label className="cursor-pointer font-semibold underline">
+        Load {indicFaceName(requestedFace.psName)} (.ttf)
+        <input type="file" accept=".ttf" className="sr-only" disabled={status.isProcessing}
+          onChange={async event => {
+            const picked = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (!file?.file || !picked) return;
+            const generation = documentGeneration.current;
+            setFaceError(null);
+            try {
+              await attachIndicFace(file.file, requestedFace.psName, requestedFace.text, picked);
+              if (generation === documentGeneration.current) setDevanagariFontsVersion(n => n + 1);
+            } catch {
+              if (generation === documentGeneration.current) setFaceError(requestedFace.psName);
+            }
+          }} />
+      </label>
+      <span> Use a licensed font. It stays local and is embedded in the saved PDF.</span>
+      {faceError === requestedFace.psName && <span role="alert"> Choose a matching, embeddable TTF with all required letters.</span>}
+    </div>}
     <PdfParagraphInspector
       key={activeBlock.id}
       block={activeBlock}
@@ -4099,6 +4299,7 @@ export const EditPDF: React.FC = () => {
         setActiveBlockId(null);
       }}
     />
+    </>
   ) : null);
 
   saveRef.current = handleSave;
@@ -4246,13 +4447,13 @@ export const EditPDF: React.FC = () => {
                 fontBlockedField={fontBlockedField}
                 onPagePress={handlePagePress}
                 blockEdits={blockEdits}
-                blockPreviews={blockPreviews}
+                blockPreviews={blockPreviews} devRunCSS={devRunCSS}
                 activeBlockId={activeBlockId}
                 coarsePointer={coarsePointer}
                 cachedText={readCachedPageText}
                 onBlocksReady={handleBlocksReady}
                 onActivateBlock={handlePageActivate}
-                onBlockChange={handleBlockChange}
+                onBlockChange={handleBlockChange} onBlockResize={updateBlockEdit}
                 onBeginBlockChange={handleBeginBlockChange}
                 insertMode={insertMode}
                 placementLabel={placementLabel}
@@ -4431,13 +4632,13 @@ export const EditPDF: React.FC = () => {
                           fontBlockedField={fontBlockedField}
                           onPagePress={handlePagePress}
                           blockEdits={blockEdits}
-                          blockPreviews={blockPreviews}
+                          blockPreviews={blockPreviews} devRunCSS={devRunCSS}
                           activeBlockId={activeBlockId}
                           coarsePointer={coarsePointer}
                           cachedText={readCachedPageText}
                           onBlocksReady={handleBlocksReady}
                           onActivateBlock={handlePageActivate}
-                          onBlockChange={handleBlockChange}
+                          onBlockChange={handleBlockChange} onBlockResize={updateBlockEdit}
                           onBeginBlockChange={handleBeginBlockChange}
                           insertMode={insertMode}
                           placementLabel={placementLabel}

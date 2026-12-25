@@ -24,6 +24,8 @@ import type { DrawnGlyph, PositionedTextSource, TextItemTrace } from './pdfTextB
 /** The parts of a fontkit font this module reads. */
 export interface RecoveryFontkitFont {
   numGlyphs: number;
+  unitsPerEm?: number;
+  getGlyph?: (id: number) => { advanceWidth: number; path?: { toSVG: () => string } };
   characterSet: number[];
   glyphForCodePoint: (codePoint: number) => { id: number };
   layout: (text: string) => { glyphs: Array<{ id: number }> };
@@ -58,6 +60,8 @@ export interface RecoveryFace {
   inferred: Map<number, number>;
   /** For each glyph one substitution makes from another, the glyphs it is made from. */
   madeFrom: Map<number, number[]>;
+  /** For stripped subsets, match ink rather than assuming glyph numbers survive subsetting. */
+  outlines?: { reference: OutlineIndex; byGlyph: Map<number, number[] | null> };
   /** Proven words, by glyph sequence. */
   cache: Map<string, string | null>;
 }
@@ -535,6 +539,63 @@ const shapeWithoutFeatures = (face: RecoveryFace, syllable: string): number[] | 
   return matra === undefined ? ids : [matra, ...ids];
 };
 
+interface OutlineIndex {
+  face: RecoveryFace;
+  shapes: Map<string, number[]>;
+}
+
+const outlineKey = (font: RecoveryFontkitFont, id: number) => {
+  try {
+    if (!font.unitsPerEm || id <= 0 || id >= font.numGlyphs) return null;
+    const g = font.getGlyph?.(id);
+    const path = g?.path?.toSVG();
+    return path && g && Number.isFinite(g.advanceWidth) ? [font.unitsPerEm, g.advanceWidth, path].join(':') : null;
+  } catch { return null; }
+};
+
+// Different GIDs can draw the same i-matra. Keep them only when their meanings also agree.
+const indexOutlines = (face: RecoveryFace): OutlineIndex => {
+  const shapes = new Map<string, number[]>();
+  for (const [id, parts] of face.glyphParts) {
+    const key = outlineKey(face.font, id);
+    if (!key) continue;
+    const group = shapes.get(key);
+    if (!group) shapes.set(key, [id]);
+    else if (group.length && JSON.stringify(face.glyphParts.get(group[0])) === JSON.stringify(parts)) group.push(id);
+    else shapes.set(key, []);
+  }
+  return { face, shapes };
+};
+
+const attachOutlines = (base: RecoveryFace, reference: OutlineIndex, glyphs: number[]): RecoveryFace => {
+  const byGlyph = new Map(base.outlines?.byGlyph);
+  const glyphParts = new Map(base.glyphParts);
+  let changed = false;
+  for (const id of glyphs) {
+    if (!id || byGlyph.has(id)) continue;
+    const key = outlineKey(base.font, id);
+    const matches = key && reference.shapes.get(key);
+    const parts = matches && matches.length ? reference.face.glyphParts.get(matches[0]) : undefined;
+    if (parts && matches && parts.some(p => DEVANAGARI.test(p.text))) {
+      byGlyph.set(id, matches);
+      if (!glyphParts.has(id)) glyphParts.set(id, parts);
+    } else byGlyph.set(id, null);
+    changed = true;
+  }
+  return changed ? { ...base, glyphParts, outlines: { reference, byGlyph }, cache: new Map() } : base;
+};
+
+const readOutlines = (outlines: NonNullable<RecoveryFace['outlines']>, ids: number[]) => {
+  const matches = ids.map(id => outlines.byGlyph.get(id));
+  if (matches.some(group => !group?.length)) return null;
+  const reference = outlines.reference.face;
+  const candidate = recoverWord(reference, matches.map(group => group![0]));
+  if (!candidate) return null;
+  const shaped = shapeBySyllable(reference, candidate);
+  return shaped && shaped.length === ids.length && shaped.every((id, i) => matches[i]!.includes(id))
+    ? candidate : null;
+};
+
 /**
  * The typed text of one word drawn as `glyphs`, or null unless it is proven: shaped again with
  * the same font program it must give the same glyphs. A word is the glyphs between two spaces.
@@ -544,8 +605,8 @@ export const recoverWord = (face: RecoveryFace, glyphs: number[]): string | null
   const key = glyphs.join(',');
   const cached = face.cache.get(key);
   if (cached !== undefined) return cached;
-  let result: string | null = null;
-  if (glyphs.every((glyph) => face.glyphParts.has(glyph))) {
+  let result: string | null = face.outlines ? readOutlines(face.outlines, glyphs) : null;
+  if (result === null && glyphs.every((glyph) => glyph > 0 && face.glyphParts.has(glyph))) {
     for (const candidate of typedOrders(face, glyphs)) {
       const normalized = candidate.normalize('NFC');
       // A program can draw \u0931 and \u0930 + nukta differently, though they are the same text.
@@ -660,6 +721,14 @@ export const readCompositeFonts = (pdf: PDFDocument): DocumentCompositeFont[] =>
   return fonts;
 };
 
+// A tentative label cannot be its own proof via sameParts. Only an actual GSUB
+// shaper reproducing every nonzero glyph can teach us a previously unknown matra.
+const provesMatra = (face: RecoveryFace, word: number[]) => {
+  if (!face.shaped || !word.length || word.some(id => id <= 0)) return false;
+  const candidate = recoverWord(face, word);
+  return !!candidate && candidate.includes(I_MATRA) && sameIds(shapeBySyllable(face, candidate), word);
+};
+
 /**
  * Find the i-matra where the character map leaves it out. HarfBuzz subsets (Chrome, Google
  * Docs) keep only the characters drawn with their own glyph, and the i-matra is always drawn as
@@ -673,6 +742,8 @@ export const readCompositeFonts = (pdf: PDFDocument): DocumentCompositeFont[] =>
 export const learnPreBaseMatra = (
   create: () => RecoveryFontkitFont, base: RecoveryFace, words: number[][],
 ): RecoveryFace => {
+  if (!base.shaped) return base;
+  words = words.filter(word => word.every(id => id > 0));
   const failing = words.filter((word) => word.some((glyph) => !base.glyphParts.has(glyph)));
   if (failing.length === 0) return base;
   let hasBaseIMatra = base.inferred.has(0x093f);
@@ -690,7 +761,7 @@ export const learnPreBaseMatra = (
     const trials = [...roots].map((glyph) => {
       let face: RecoveryFace | null = null;
       try { face = prepareRecoveryFace(create(), new Map([[0x093f, glyph]])); } catch { face = null; }
-      const proven = face ? failing.filter((word) => recoverWord(face!, word) !== null).length : 0;
+      const proven = face ? failing.filter((word) => provesMatra(face!, word)).length : 0;
       return { face, proven };
     });
     const winners = trials.filter((trial) => trial.proven > 0).sort((a, b) => b.proven - a.proven);
@@ -709,7 +780,7 @@ export const learnPreBaseMatra = (
       const trialParts = new Map(base.glyphParts);
       trialParts.set(g, [{ text: I_MATRA, preBase: true }]);
       const trialFace: RecoveryFace = { ...base, glyphParts: trialParts, cache: new Map() };
-      const proven = words.some((word) => word.includes(g) && recoverWord(trialFace, word) !== null);
+      const proven = words.some((word) => word.includes(g) && provesMatra(trialFace, word));
       if (proven) learntSet.add(g);
     }
     // Also prove words containing 2..4 distinct i-matra width variants together (e.g. तिथि)
@@ -720,7 +791,7 @@ export const learnPreBaseMatra = (
       learntSet.forEach((g) => trialParts.set(g, [{ text: I_MATRA, preBase: true }]));
       missing.forEach((g) => trialParts.set(g, [{ text: I_MATRA, preBase: true }]));
       const trialFace: RecoveryFace = { ...base, glyphParts: trialParts, cache: new Map() };
-      if (recoverWord(trialFace, word) !== null) {
+      if (provesMatra(trialFace, word)) {
         missing.forEach((g) => learntSet.add(g));
       }
     }
@@ -799,6 +870,8 @@ export const drawnWords = (
  * `wrongMaps` lists the fonts whose own map read some proven word differently, or left a glyph
  * inside a word with no character or a space: their unproven words cannot be trusted either.
  */
+const isSeparator = (g: DrawnGlyph) => /^[/:|]$/u.test(g.unicode);
+
 export const recoverDrawnItems = (
   items: PositionedTextSource[],
   traces: Map<number, TextItemTrace>,
@@ -809,10 +882,10 @@ export const recoverDrawnItems = (
   // A damaged map can call a letter a space (Nirmala UI's \u0921 in a CBSE circular); the font
   // program says what the glyph really is.
   const words = drawnWords(glyphs, (glyph) => {
-    if (!glyph.space) return false;
+    if (!glyph.space && !isSeparator(glyph)) return false;
     const font = glyph.font && typeof glyph.code === 'number' ? fontFor(glyph.font) : null;
     const letters = font ? glyphText(font.faces[0].face, glyphForCid(font.faces[0].font, glyph.code!)) : undefined;
-    return letters === undefined || /^\s*$/u.test(letters);
+    return !letters || !DEVANAGARI.test(letters);
   });
   const wordOfGlyph = new Int32Array(glyphs.length).fill(-1);
   words.forEach((word, index) => { for (let glyph = word.first; glyph <= word.last; glyph += 1) wordOfGlyph[glyph] = index; });
@@ -919,7 +992,29 @@ export const recoverDrawnItems = (
       devanagariGlyphs: state.failed ? 'unproven' as const : 'recovered' as const,
     };
   });
-  const fixedConjuncts = recovered.map((item) => {
+  // Our writer draws soft-hyphen-mapped ink, followed by one invisible logical
+  // text operation. PDF.js can collapse repeated spaces into a single blank
+  // item. Only restore spaces proven by the same operation on both sides.
+  const logicalOps = new Set<number>();
+  glyphs.forEach((g, i) => {
+    if (g.invisible && g.renderMode === 3 && i && glyphs[i - 1].unicode === '\u00ad'
+      && !glyphs[i - 1].invisible) logicalOps.add(g.op);
+  });
+  const fixedConjuncts = recovered.map((item, index) => {
+    if (logicalOps.size && item.blank && item.text === ' ' && index > 0 && index + 1 < recovered.length) {
+      const before = recovered[index - 1], after = recovered[index + 1];
+      const left = traces.get(before.itemIndex)?.characters;
+      const end = left?.[left.length - 1]?.last;
+      const start = traces.get(after.itemIndex)?.characters[0]?.first;
+      if (end !== undefined && start !== undefined && start > end + 2 && glyphs[end]
+        && logicalOps.has(glyphs[end].op) && glyphs[start]?.op === glyphs[end].op
+        && DEVANAGARI.test(before.text + after.text)) {
+        const gap = glyphs.slice(end + 1, start);
+        if (gap.every(g => g.invisible && g.op === glyphs[end].op && g.unicode === ' ')) {
+          return { ...item, sourceText: item.sourceText ?? item.text, text: ' '.repeat(gap.length) };
+        }
+      }
+    }
     const cleaned = item.text.replace(/([\u0915-\u0939\u0958-\u095f]\u094d)[ \u00a0]+(?=[\u0915-\u0939\u0958-\u095f])/gu, '$1');
     return cleaned === item.text ? item : { ...item, text: cleaned, sourceText: item.sourceText ?? item.text };
   });
@@ -950,7 +1045,7 @@ const drawnExtent = (
   let end = -Infinity;
   for (const index of indexes) {
     const glyph = glyphs[index];
-    if (!glyph || glyph.space || Math.abs(glyph.dy) > 0.02 || glyph.dx < 0.98 || !(glyph.em > 0)) continue;
+    if (!glyph || (glyph.space && !owned.some(w => index >= w.first && index <= w.last)) || Math.abs(glyph.dy) > 0.02 || glyph.dx < 0.98 || !(glyph.em > 0)) continue;
     if (Math.abs(glyph.y0 - baseline) > glyph.em * 0.3) continue;
     start = Math.min(start, glyph.x0);
     end = Math.max(end, glyph.x0, glyph.x1);
@@ -1097,7 +1192,25 @@ const loadFontkit = () => {
   return fontkitLoad;
 };
 
+const pdfFaceName = (name: string) => name.replace(/^\//, '').replace(/#([0-9a-f]{2})/gi,
+  (_, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/-Identity-[HV]$/i, '');
+const familyName = (name: string) => pdfFaceName(name).replace(/^[A-Z]{6}\+/, '');
+const referenceName = 'NotoSansDevanagari-Regular';
+let notoIndex: OutlineIndex | undefined;
+const loadOutlines = async (fontkit: Fontkit) => {
+  if (notoIndex) return { ...notoIndex, face: { ...notoIndex.face, cache: new Map() } };
+  try {
+    const response = await fetch(new URL('../assets/fonts/pdf-edit/PixPDF-NotoSansDevanagari-Regular.ttf', import.meta.url));
+    if (!response.ok) return;
+    const font = createFontFace<RecoveryFontkitFont>(fontkit, new Uint8Array(await response.arrayBuffer()));
+    const face = font && prepareRecoveryFace(font);
+    if (face?.shaped) notoIndex = indexOutlines(face);
+    return notoIndex && { ...notoIndex, face: { ...notoIndex.face, cache: new Map() } };
+  } catch { return undefined; }
+};
+
 export interface DocumentRecovery {
+  reference?: OutlineIndex;
   fonts: DocumentCompositeFont[];
   faces: Map<DocumentCompositeFont, RecoveryFace | null>;
   /** Fonts whose missing i-matra has been looked for (see `learnPreBaseMatra`). */
@@ -1117,7 +1230,10 @@ export const documentRecovery = (pdfDoc: { getData: () => Promise<Uint8Array> })
     pending = (async () => {
       const [bytes, fontkit] = await Promise.all([pdfDoc.getData(), loadFontkit()]);
       const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false });
-      return { fonts: readCompositeFonts(pdf), faces: new Map(), learnt: new Set<DocumentCompositeFont>(), fontkit };
+      const fonts = readCompositeFonts(pdf);
+      const reference = fonts.some(font => familyName(font.baseFont) === referenceName)
+        ? await loadOutlines(fontkit) : undefined;
+      return { fonts, reference, faces: new Map(), learnt: new Set<DocumentCompositeFont>(), fontkit };
     })().catch(() => null);
     documentRecoveries.set(pdfDoc, pending);
   }
@@ -1131,35 +1247,88 @@ export const documentRecovery = (pdfDoc: { getData: () => Promise<Uint8Array> })
 export const recoveryFontFor = (
   recovery: DocumentRecovery, baseFont: string, drawn: DrawnGlyph[],
 ): RecoveryFont | null => {
-  let candidates = recovery.fonts.filter((font) => font.baseFont === baseFont && drawn.every((glyph) => (
+  const ink = drawn.filter(g => !g.space);
+  if (!ink.length) return null;
+  let named = recovery.fonts.filter(font => font.baseFont === baseFont);
+  if (!named.length && familyName(baseFont) === referenceName) {
+    named = recovery.fonts.filter(font => pdfFaceName(font.baseFont) === pdfFaceName(baseFont));
+    if (!named.length && pdfFaceName(baseFont) === referenceName) {
+      const subsets = recovery.fonts.filter(font => familyName(font.baseFont) === referenceName);
+      if (subsets.length === 1) named = subsets;
+    }
+  }
+  let candidates = named.filter((font) => ink.every((glyph) => (
     typeof glyph.code === 'number' && typeof glyph.width === 'number'
     && Math.abs((font.widths.get(glyph.code) ?? font.defaultWidth) - glyph.width) < 0.6
   )));
   if (candidates.length === 0) {
-    candidates = recovery.fonts.filter((font) => font.baseFont === baseFont && drawn.every((glyph) => (
+    candidates = named.filter((font) => ink.every((glyph) => (
       typeof glyph.code === 'number' && typeof glyph.width === 'number'
       && Math.abs((font.widths.get(glyph.code) ?? font.defaultWidth) - glyph.width) < 2.5
     )));
   }
   const faces = candidates.flatMap((font) => {
+    const reference = familyName(font.baseFont) === referenceName ? recovery.reference : undefined;
     if (!recovery.faces.has(font)) {
       let face: RecoveryFace | null = null;
       try {
-        const created = createFontFace(recovery.fontkit, font.bytes);
-        face = created ? prepareRecoveryFace(created as any) : null;
+        const created = createFontFace<RecoveryFontkitFont>(recovery.fontkit, font.bytes);
+        if (created) {
+          face = prepareRecoveryFace(created);
+          if (!face && reference) face = { font: created, shaped: false, glyphParts: new Map(),
+            inferred: new Map(), madeFrom: new Map(), cache: new Map() };
+        }
       } catch { face = null; }
       recovery.faces.set(font, face);
     }
     let face = recovery.faces.get(font);
-    if (face && !recovery.learnt.has(font)) {
-      // Learnt from the words of the first page that needs it, then kept for the document.
-      const words = drawnWords(drawn as DrawnGlyph[]).map(({ first, last }) => drawn.slice(first, last + 1)
-        .map((glyph) => glyphForCid(font, glyph.code!)));
-      const learnt = learnPreBaseMatra(() => createFontFace(recovery.fontkit, font.bytes) as any, face, words);
-      if (learnt !== face || words.some((word) => word.some((glyph) => !face!.glyphParts.has(glyph)))) {
-        recovery.learnt.add(font);
-        recovery.faces.set(font, learnt);
-        face = learnt;
+    if (face && reference) {
+      const ids = drawn.map(g => typeof g.code === 'number' ? glyphForCid(font, g.code) : 0);
+      const known = face.glyphParts;
+      if (!face.shaped || face.outlines || ids.some(id => id && !known.has(id))) {
+        face = attachOutlines(face, reference, ids);
+        recovery.faces.set(font, face);
+      }
+    }
+    if (face) {
+      // Keep actual word breaks. A glyph marked as a space by PDF.js may
+      // instead be a pre-base mark in the document font.
+      const current: RecoveryFace = face;
+      const suspect = new Set<number>();
+      let ordinarySpace = 0;
+      try { ordinarySpace = current.font.glyphForCodePoint(32).id; } catch { /* absent cmap */ }
+      const words = drawnWords(drawn, g => {
+        if (typeof g.code !== 'number') return true;
+        const id = glyphForCid(font, g.code);
+        const letters = glyphText(current, id);
+        if (letters && DEVANAGARI.test(letters)) return false;
+        if (g.space && id && id !== ordinarySpace && !letters && current.shaped) {
+          suspect.add(id);
+          return false;
+        }
+        return g.space || isSeparator(g);
+      }).map(({ first, last }) => drawn.slice(first, last + 1)
+        .map(g => glyphForCid(font, g.code!)));
+      if (words.some(word => word.some(id => id > 0 && !current.glyphParts.has(id)))) {
+        // Never infer a matra from whitespace by comparing the trial label
+        // with itself. Require exact GIDs from the original shaper.
+        const safe = words.flatMap(word => {
+          const parts: number[][] = [[]];
+          for (const id of word) {
+            if (suspect.has(id)) parts.push([]);
+            else parts[parts.length - 1].push(id);
+          }
+          return parts.filter(part => part.length);
+        });
+        const create = () => createFontFace(recovery.fontkit, font.bytes) as any;
+        face = learnPreBaseMatra(create, current, safe);
+        for (const word of words) {
+          if (!word.some(id => suspect.has(id)) || word.length > 64
+            || !word.some(id => DEVANAGARI.test(glyphText(current, id) ?? ''))) continue;
+          const trial: RecoveryFace = learnPreBaseMatra(create, face, [word]);
+          if (provesMatra(trial, word)) face = trial;
+        }
+        recovery.faces.set(font, face);
       }
     }
     return face ? [{ face, font }] : [];

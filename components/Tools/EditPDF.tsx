@@ -3326,7 +3326,8 @@ export const EditPDF: React.FC = () => {
             const ownFamily = embedded?.browserFace ? embedded.cssFamily : null;
             return { ...piece, tracking: piece.face.tracking, skew: piece.face.skew, spans: piece.color ? [{ text: piece.text, color: piece.color }] : undefined, font: {
               ...FALLBACK_RESOLVED_FONT,
-              cssFamily: reflow.devanagari ? devanagariCssFamily(piece.face.family as DevanagariFontId)
+              cssFamily: reflow.devanagari
+                ? (ownFamily ? `"${ownFamily}", ${devanagariCssFamily(piece.face.family as DevanagariFontId)}` : devanagariCssFamily(piece.face.family as DevanagariFontId))
                 : ownFamily ? `"${ownFamily}", sans-serif`
                 : piece.face.family === 'TimesRoman' ? '"Times New Roman", Times, serif'
                 : piece.face.family === 'Courier' ? '"Courier New", Courier, monospace' : 'Arial, Helvetica, sans-serif',

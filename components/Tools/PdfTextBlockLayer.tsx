@@ -1,4 +1,9 @@
 const _HAS_DEV = /[\u0900-\u097f]/;
+const _devCssFor = (f?: { klass?: string; cssWeight?: string; cssFamily?: string; mode?: string }) => {
+  const fb = _devFontFor(f);
+  const fam = f?.cssFamily ?? '';
+  return (f?.mode === 'embedded' || fam.includes('Embedded')) ? `${fam}, ${fb}` : fb;
+};
 const _devFontFor = (f?: { klass?: string; cssWeight?: string }) => {
   const bold = Number(f?.cssWeight) >= 600;
   if (f?.klass === 'serif') {
@@ -330,12 +335,12 @@ const writeBlockContent = (
       }
       const font = fonts.get(run.fontKey) ?? fallback;
       const _isDevRun = _HAS_DEV.test(run.text);
-      span.style.fontFamily = _isDevRun ? _devFontFor(font) : font.cssFamily;
+      span.style.fontFamily = _isDevRun ? _devCssFor(font) : font.cssFamily;
       span.style.fontWeight = font.cssWeight;
       span.style.fontStyle = font.cssStyle;
       span.style.fontSize = `${run.fontSize / baseFontSize}em`;
       const fit = fits?.[lineIndex]?.[runIndex];
-      if (!_isDevRun && fit?.wordSpacing) span.style.wordSpacing = `${fit.wordSpacing / run.fontSize}em`;
+      if (fit?.wordSpacing) span.style.wordSpacing = `${fit.wordSpacing / run.fontSize}em`;
       if (!_isDevRun && fit?.letterSpacing) span.style.letterSpacing = `${fit.letterSpacing / run.fontSize}em`;
       fragment.append(span);
     });
@@ -565,7 +570,7 @@ const BlockEditor: React.FC<{
     element.querySelectorAll<HTMLElement>('span[data-font]').forEach((span) => {
       const family = (fontsByKey.get(span.dataset.font ?? '') ?? font).cssFamily;
       const _spanFont = fontsByKey.get(span.dataset.font ?? '') ?? font;
-      if (_HAS_DEV.test(span.textContent || '')) { span.style.fontFamily = _devFontFor(_spanFont); span.style.letterSpacing = '0px'; span.style.wordSpacing = 'normal'; }
+      if (_HAS_DEV.test(span.textContent || '')) { span.style.fontFamily = _devCssFor(_spanFont); span.style.letterSpacing = '0px'; }
       else if (family.startsWith('"ImagesKart PDF Embedded') && span.style.fontFamily !== family) span.style.fontFamily = family;
     });
   }, [fontsByKey, font]);
@@ -794,8 +799,8 @@ const BlockEditor: React.FC<{
           textIndent: (overlayAlign === 'left' || overlayAlign === 'justify') && block.textIndent
             ? unit(block.textIndent * displayScale)
             : undefined,
-          fontFamily: (_HAS_DEV.test(block.text) || _HAS_DEV.test(edit?.text ?? '')) ? _devFontFor(font) : font.cssFamily,
-          ...((_HAS_DEV.test(block.text) || _HAS_DEV.test(edit?.text ?? '')) ? { letterSpacing: '0px', wordSpacing: 'normal', fontFeatureSettings: '"liga" 1, "kern" 1' } : {}),
+          fontFamily: (_HAS_DEV.test(block.text) || _HAS_DEV.test(edit?.text ?? '')) ? _devCssFor(font) : font.cssFamily,
+          ...((_HAS_DEV.test(block.text) || _HAS_DEV.test(edit?.text ?? '')) ? { letterSpacing: '0px', fontFeatureSettings: '"liga" 1, "kern" 1' } : {}),
           fontWeight: font.cssWeight,
           fontStyle: font.cssStyle,
           fontSize: `${unit(fontSizePx)}px`,

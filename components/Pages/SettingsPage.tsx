@@ -432,7 +432,7 @@ export const SettingsPage: React.FC = () => {
           </Row>
         </Group>
 
-        <Group title={t("settings-page.about.4efca0")}>
+        {/* PIXPDF_HIDE_ABOUT_START */ false && (<Group title={t("settings-page.about.4efca0")}>
           <Row label="ImagesKart PDF">
             <span className="chef-settings-value type-footnote tabular text-end text-[var(--text-secondary)]">
               {metadata.status === 'loading'
@@ -493,7 +493,7 @@ export const SettingsPage: React.FC = () => {
               <ExternalLink aria-hidden size={18} className="shrink-0 text-[var(--text-secondary)]" />
             </a>
           </div>
-        </Group>
+        </Group>) /* PIXPDF_HIDE_ABOUT_END */}
 
         <Group title={t("settings-page.reset.daee76")}>
           <Row label={t("settings-page.reset.settings.d33a83")}>

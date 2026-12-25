@@ -306,6 +306,9 @@ export interface FontOverride {
   klass?: FontClass | null;
   bold?: boolean | null;
   italic?: boolean | null;
+  customFontId?: `Embedded${number}` | null;
+  customFontName?: string | null;
+  customCssFamily?: string | null;
 }
 
 /**
@@ -320,7 +323,18 @@ export const resolveFont = (
   const klass = override?.klass ?? classifyFont(descriptor);
   const bold = override?.bold ?? descriptor.bold;
   const italic = override?.italic ?? descriptor.italic;
-  const forced = Boolean(override?.klass || override?.bold != null || override?.italic != null);
+  if (override?.customCssFamily) {
+    return {
+      mode: 'embedded',
+      cssFamily: `"${override.customCssFamily}", ${FONT_FALLBACKS[klass]}`,
+      cssWeight: bold ? '700' : '400',
+      cssStyle: italic ? 'italic' : 'normal',
+      klass,
+      reason: null,
+      missingGlyphs: [],
+    };
+  }
+  const forced = Boolean(override?.klass || override?.customFontId || override?.bold != null || override?.italic != null);
   const devanagari = /[\u0900-\u097f]/u.test(sampleText);
   const fallbackFamily = devanagari
     ? klass === 'serif'

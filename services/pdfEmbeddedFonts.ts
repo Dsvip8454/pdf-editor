@@ -658,3 +658,43 @@ export const measureEmbeddedText = (text: string, id: EmbeddedPdfFontId, size: n
   return face.layout(text.replace(/\t/g, '    ')).glyphs.reduce((sum, glyph) => sum + glyph.advanceWidth, 0)
     * size / face.unitsPerEm;
 };
+
+export interface UserUploadedFont {
+  id: EmbeddedPdfFontId;
+  name: string;
+  fileName: string;
+  cssFamily: string;
+}
+
+const userUploadedFonts: UserUploadedFont[] = [];
+const userFontListeners = new Set<() => void>();
+
+export const getUserUploadedFonts = (): readonly UserUploadedFont[] => userUploadedFonts;
+
+export const subscribeUserUploadedFonts = (listener: () => void): (() => void) => {
+  userFontListeners.add(listener);
+  return () => { userFontListeners.delete(listener); };
+};
+
+export const registerUserUploadedFont = async (file: File): Promise<UserUploadedFont> => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const fontkit = await loadFontkit();
+  const face = createFontFace<ShapingFace>(fontkit, bytes);
+  if (!face) {
+    throw new Error('Invalid font file. Please upload a valid .ttf or .otf font.');
+  }
+  const id: EmbeddedPdfFontId = `Embedded${nextFont++}`;
+  const cleanName = file.name.replace(/\.(ttf|otf|woff2?|ttc)$/i, '').trim() || `CustomFont${nextFont - 1}`;
+  const cssFamily = `ImagesKartUserFont_${id}`;
+  let browserFace: FontFace | undefined;
+  if (typeof FontFace !== 'undefined' && typeof document !== 'undefined' && document.fonts) {
+    browserFace = new FontFace(cssFamily, bytes.slice().buffer);
+    await browserFace.load();
+    document.fonts.add(browserFace);
+  }
+  fonts.set(id, { bytes, face, cssFamily, browserFace });
+  const entry: UserUploadedFont = { id, name: cleanName, fileName: file.name, cssFamily };
+  userUploadedFonts.push(entry);
+  userFontListeners.forEach((fn) => fn());
+  return entry;
+};

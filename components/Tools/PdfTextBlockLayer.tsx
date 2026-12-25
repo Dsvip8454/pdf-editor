@@ -87,7 +87,7 @@ export interface BlockEditState {
  * recorded on every edit, so it counts only when the reader picked it or it differs.
  */
 export const hasParagraphRestyle = (edit: BlockEditState | undefined, ink: string | undefined) => Boolean(edit) && (
-  Boolean(edit!.fontOverride?.klass) || edit!.fontOverride?.bold != null || edit!.fontOverride?.italic != null
+  Boolean(edit!.fontOverride?.klass) || Boolean(edit!.fontOverride?.customFontId) || edit!.fontOverride?.bold != null || edit!.fontOverride?.italic != null
   || !!edit!.box || edit!.fontSize !== undefined || edit!.recolored === true
   || (edit!.color !== undefined && edit!.color !== ink)
 );
@@ -234,7 +234,7 @@ export const useResolvedBlocks = (
 
     // A paragraph given a new face is redrawn in it, so it no longer has to fill the original
     // run widths. Squeezing bold text into the regular face's width runs the words together.
-    const restyled = Boolean(edit?.fontOverride?.klass)
+    const restyled = Boolean(edit?.fontOverride?.klass) || Boolean(edit?.fontOverride?.customFontId)
       || edit?.fontOverride?.bold != null || edit?.fontOverride?.italic != null;
     const runFits = block.lines.map((line: PdfTextLine) => line.runs.map((run) => (restyled
       ? { wordSpacing: 0, letterSpacing: 0 }
@@ -355,7 +355,7 @@ const writeBlockContent = (
       }
       const font = fonts.get(run.fontKey) ?? fallback;
       const _isDevRun = _HAS_DEV.test(run.text);
-      span.style.fontFamily = _isDevRun ? _devCssFor(font) : font.cssFamily;
+      span.style.fontFamily = (_isDevRun && !font.cssFamily.startsWith('"ImagesKartUserFont_')) ? _devCssFor(font) : font.cssFamily;
       span.style.fontWeight = _isDevRun ? '400' : font.cssWeight;
       span.style.fontStyle = font.cssStyle;
       span.style.fontSize = `${run.fontSize / baseFontSize}em`;
@@ -647,7 +647,7 @@ const BlockEditor: React.FC<{
         // Resolve on focus and on each edit. The settled preview is deliberately
         // delayed and cannot be the source of a typing font.
         const selected = devRunCSS?.(block, edit, key, value, face);
-        span.style.fontFamily = selected ?? _devCssFor(face);
+        span.style.fontFamily = face.cssFamily.startsWith('"ImagesKartUserFont_') ? face.cssFamily : (selected ?? _devCssFor(face));
         span.style.fontWeight = '400';
         span.style.letterSpacing = '0px';
         span.dataset.devStyle = '1';
@@ -656,7 +656,7 @@ const BlockEditor: React.FC<{
         span.style.fontWeight = face.cssWeight;
         span.style.letterSpacing = '';
         delete span.dataset.devStyle;
-      } else if (face.cssFamily.startsWith('"ImagesKart PDF Embedded') && span.style.fontFamily !== face.cssFamily) {
+      } else if (face.cssFamily.startsWith('"All-in-One PDF Editor Embedded') && span.style.fontFamily !== face.cssFamily) {
         span.style.fontFamily = face.cssFamily;
       }
     });
@@ -941,7 +941,7 @@ const BlockEditor: React.FC<{
           textIndent: (overlayAlign === 'left' || overlayAlign === 'justify') && block.textIndent
             ? unit(block.textIndent * displayScale)
             : undefined,
-          fontFamily: (_HAS_DEV.test(block.text) || _HAS_DEV.test(edit?.text ?? '')) ? _devCssFor(font) : font.cssFamily,
+          fontFamily: (!edit?.fontOverride?.customCssFamily && (_HAS_DEV.test(block.text) || _HAS_DEV.test(edit?.text ?? ''))) ? _devCssFor(font) : font.cssFamily,
           ...((_HAS_DEV.test(block.text) || _HAS_DEV.test(edit?.text ?? '')) ? { letterSpacing: '0px', fontFeatureSettings: '"liga" 1, "kern" 1' } : {}),
           fontWeight: font.cssWeight,
           fontStyle: font.cssStyle,

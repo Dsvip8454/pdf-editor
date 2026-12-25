@@ -2923,7 +2923,7 @@ export const EditPDF: React.FC = () => {
         runFontCache.set(fontKey, entry);
         return entry;
       };
-      const restyled = !!edit.box || Boolean(edit.fontOverride?.klass)
+      const restyled = !!edit.box || Boolean(edit.fontOverride?.klass) || Boolean(edit.fontOverride?.customFontId)
         || edit.fontOverride?.bold != null
         || edit.fontOverride?.italic != null
         || (edit.fontSize !== undefined && edit.fontSize !== block.fontSize)
@@ -2931,7 +2931,7 @@ export const EditPDF: React.FC = () => {
         || (edit.color !== undefined && edit.color !== blockColorsRef.current[edit.blockId]?.ink);
       const rotated = Math.abs(block.angle) > 0.02;
       const devanagari = hasDevanagari(block.text) || hasDevanagari(edit.text);
-      const preserveOriginal = !edit.fontOverride?.klass
+      const preserveOriginal = !edit.fontOverride?.klass && !edit.fontOverride?.customFontId
         && edit.fontOverride?.bold == null && edit.fontOverride?.italic == null;
       const inputLines: StyledSegment[][] = edit.segments ?? edit.text.split('\n').map((line) => [{ text: line, fontKey: block.fontKey }]);
       const rawLines = !devanagari || !preserveOriginal ? inputLines : inputLines.map(line =>
@@ -3077,7 +3077,7 @@ export const EditPDF: React.FC = () => {
 
       const resolved = devanagari ? {
         mode: devanagariId.startsWith('Embedded') ? 'embedded' as const : 'substituted' as const,
-        cssFamily: devanagariCssFamily(devanagariId),
+        cssFamily: edit.fontOverride?.customCssFamily ? `"${edit.fontOverride.customCssFamily}", sans-serif` : devanagariCssFamily(devanagariId),
         cssWeight: '400', cssStyle: 'normal',
         klass: font?.klass ?? 'sans-serif' as const,
         reason: devanagariId.startsWith('Embedded') ? null : devanagariId.startsWith('Martel') ? 'Martel' : 'Mukta',
@@ -3089,6 +3089,16 @@ export const EditPDF: React.FC = () => {
         ? { descriptor, resolved }
         : runFont(fontKey));
       const toFace = (fontKey: string, text: string): ParagraphFace => {
+        if (edit.fontOverride?.customFontId) {
+          const face = faceFor(fontKey || block.fontKey);
+          return {
+            key: fontKey || block.fontKey,
+            family: 'Helvetica',
+            bold: edit.fontOverride?.bold ?? face.descriptor?.bold ?? false,
+            italic: edit.fontOverride?.italic ?? face.descriptor?.italic ?? false,
+            embeddedFontId: edit.fontOverride.customFontId,
+          };
+        }
         const effectiveKey = devanagari && preserveOriginal && hasDevanagari(text)
           ? devanagariFontKeyFor(file?.file, pageText, block, fontKey || block.fontKey, text)
           : (fontKey || block.fontKey);
@@ -3121,7 +3131,7 @@ export const EditPDF: React.FC = () => {
       };
       // A redraw changes how the PDF stores the text, not where its line breaks belong.
       // Use the same explicit rows as contentEditable, even when a line exceeds its old width.
-      if (devanagari && lines.some((line, i) => changedRows[i] !== false && line.some((segment) =>
+      if (devanagari && !edit.fontOverride?.customFontId && lines.some((line, i) => changedRows[i] !== false && line.some((segment) =>
         !canShapeDevanagari(segment.text, toFace(segment.fontKey, segment.text).family as DevanagariFontId)))) {
         return {
           edit, block, plan: { mode: 'blocked' as const, reason: 'No available Devanagari font can draw this paragraph.' },
@@ -3699,7 +3709,7 @@ export const EditPDF: React.FC = () => {
       const toFace = (fontKey: string, text: string): ParagraphFace => {
         const face = faceFor(fontKey);
         if (devanagari && reflow) return reflow.toFace(fontKey, text);
-        const keepsFace = !edit.fontOverride?.klass && edit.fontOverride?.bold == null && edit.fontOverride?.italic == null;
+        const keepsFace = !edit.fontOverride?.klass && !edit.fontOverride?.customFontId && edit.fontOverride?.bold == null && edit.fontOverride?.italic == null;
         const paragraphFace: ParagraphFace = {
           key: `${fontKey || block.fontKey}:${face.resolved.mode}:${face.resolved.klass}:${face.resolved.cssWeight}:${face.resolved.cssStyle}`,
           family: face.resolved.klass === 'serif'
@@ -3713,7 +3723,7 @@ export const EditPDF: React.FC = () => {
           bold: edit.fontOverride?.bold ?? face.descriptor?.bold ?? face.resolved.cssWeight === '700',
           italic: edit.fontOverride?.italic ?? face.descriptor?.italic ?? face.resolved.cssStyle === 'italic',
         };
-        paragraphFace.embeddedFontId = (keepsFace ? matchingEditFont(file?.file, face.descriptor, text) : null)
+        paragraphFace.embeddedFontId = edit.fontOverride?.customFontId ?? (keepsFace ? matchingEditFont(file?.file, face.descriptor, text) : null)
           ?? standInFor(paragraphFace, text) ?? undefined;
         return keepsFace
           ? withTracking(block, fontKey || block.fontKey, withTextShape(block, fontKey || block.fontKey, paragraphFace))
@@ -3969,7 +3979,7 @@ export const EditPDF: React.FC = () => {
           (entry) => redrawable.has(entry) && (entry.plan.mode !== 'direct' || stubborn.has(entry.edit.blockId)),
         );
         willRedraw.forEach((entry) => {
-          const keepsFace = !entry.edit.fontOverride?.klass
+          const keepsFace = !entry.edit.fontOverride?.klass && !entry.edit.fontOverride?.customFontId
             && entry.edit.fontOverride?.bold == null && entry.edit.fontOverride?.italic == null;
           const segments = entry.reflow?.lines ?? entry.edit.segments
             ?? entry.edit.text.split('\n').map(text => [{ text, fontKey: entry.block.fontKey }]);
@@ -4206,7 +4216,7 @@ export const EditPDF: React.FC = () => {
     const flow = activePlan?.reflow;
     const edit = activePlan?.edit;
     if (!activeBlock || !flow?.devanagari || !edit || edit.text !== activeBlockEdit?.text
-      || edit.fontOverride?.klass || edit.fontOverride?.bold != null || edit.fontOverride?.italic != null) return null;
+      || edit.fontOverride?.klass || edit.fontOverride?.customFontId || edit.fontOverride?.bold != null || edit.fontOverride?.italic != null) return null;
     for (const [index, line] of flow.lines.entries()) {
       if (flow.changedRows[index] === false) continue;
       for (const segment of line) {

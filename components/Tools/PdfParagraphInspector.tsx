@@ -1,7 +1,7 @@
 import { t, formatNumber } from '../../services/i18n/core.ts';
 import { useI18n } from '../../services/i18n/react';
-import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Check, Info, Minus, Palette, Plus, RotateCcw } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Check, Info, Minus, Palette, Plus, RotateCcw, Upload } from 'lucide-react';
 import type { PdfTextBlock } from '../../services/pdfTextBlocks';
 import type { BlockEditPlan } from '../../services/pdfBlockEditPlanning';
 import {
@@ -11,6 +11,7 @@ import {
   type ResolvedFont,
 } from '../../services/pdfFontResolution';
 import { hasParagraphRestyle, type BlockEditState } from './PdfTextBlockLayer';
+import { getUserUploadedFonts, registerUserUploadedFont, subscribeUserUploadedFonts, type UserUploadedFont } from '../../services/pdfEmbeddedFonts';
 
 /**
  * Controls for the paragraph that currently has the caret.
@@ -98,7 +99,36 @@ export const PdfParagraphInspector: React.FC<Props> = ({
   useI18n();
   const isDirty = Boolean(edit) && (edit!.text !== block.text || hasParagraphRestyle(edit, ink));
   const fontSize = fittedSize ?? edit?.fontSize ?? block.fontSize;
-  const activeTypeface = edit?.fontOverride?.klass ?? 'original';
+  const activeCustomFontId = edit?.fontOverride?.customFontId ?? null;
+  const activeTypeface = activeCustomFontId ? null : (edit?.fontOverride?.klass ?? 'original');
+  const [customFonts, setCustomFonts] = useState<readonly UserUploadedFont[]>(() => getUserUploadedFonts());
+  const [fontMenuOpen, setFontMenuOpen] = useState(false);
+  const [fontUploadError, setFontUploadError] = useState<string | null>(null);
+  const fontInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => subscribeUserUploadedFonts(() => setCustomFonts([...getUserUploadedFonts()])), []);
+
+  const handleFontUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = event.target.files?.[0];
+    event.target.value = '';
+    if (!picked) return;
+    setFontUploadError(null);
+    try {
+      const uploaded = await registerUserUploadedFont(picked);
+      onUpdate({
+        fontOverride: {
+          ...edit?.fontOverride,
+          klass: null,
+          customFontId: uploaded.id,
+          customFontName: uploaded.name,
+          customCssFamily: uploaded.cssFamily,
+        },
+      });
+      setFontMenuOpen(false);
+    } catch (err) {
+      setFontUploadError(err instanceof Error ? err.message : 'Could not load font file.');
+    }
+  };
   const bold = edit?.fontOverride?.bold ?? descriptor?.bold ?? false;
   const italic = edit?.fontOverride?.italic ?? descriptor?.italic ?? false;
 
@@ -175,7 +205,7 @@ export const PdfParagraphInspector: React.FC<Props> = ({
           type="button"
           aria-pressed={activeTypeface === typeface.value}
           onPointerDown={keepCaret}
-          onClick={() => setOverride({ klass: typeface.value === 'original' ? null : typeface.value })}
+          onClick={() => setOverride({ klass: typeface.value === 'original' ? null : typeface.value, customFontId: null, customFontName: null, customCssFamily: null })}
           className={`chef-pressable chef-hit-y h-9 rounded-[calc(var(--radius-control)-2px)] px-2.5 text-xs font-bold ${
             activeTypeface === typeface.value
               ? 'bg-[var(--accent-quiet)] text-[var(--accent-on-quiet)]'
@@ -185,6 +215,89 @@ export const PdfParagraphInspector: React.FC<Props> = ({
           {typeface.label}
         </button>
       ))}
+    </div>
+  );
+
+
+  const activeCustomFont = customFonts.find((f) => f.id === activeCustomFontId);
+  const uploadFontControl = (
+    <div className="relative shrink-0">
+      <input
+        ref={fontInputRef}
+        type="file"
+        accept=".ttf,.otf,.woff,.woff2"
+        onChange={handleFontUpload}
+        className="sr-only"
+        aria-label="Upload custom font file"
+      />
+      <button
+        type="button"
+        onPointerDown={keepCaret}
+        onClick={() => {
+          if (customFonts.length === 0) fontInputRef.current?.click();
+          else setFontMenuOpen((open) => !open);
+        }}
+        title="Upload your own .ttf or .otf font"
+        className={`chef-pressable chef-hit-y inline-flex h-9 max-w-[10.5rem] items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 text-xs font-bold transition-colors ${
+          activeCustomFont
+            ? 'border-[#11665a] bg-[#e3f1ec] text-[#11665a] dark:border-[#1fa38d] dark:bg-[#1fa38d]/20 dark:text-[#5eead4]'
+            : 'border-[#11665a]/45 bg-[#e3f1ec]/70 text-[#11665a] hover:bg-[#e3f1ec] dark:border-[#1fa38d]/45 dark:bg-[#1fa38d]/15 dark:text-[#5eead4]'
+        }`}
+      >
+        <Upload aria-hidden size={14} className="shrink-0" />
+        <span className="truncate">{activeCustomFont ? activeCustomFont.name : 'Upload Font'}</span>
+      </button>
+      {fontMenuOpen && (
+        <div
+          role="menu"
+          className="absolute start-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-raised)] p-1.5 shadow-lg"
+        >
+          <button
+            type="button"
+            onPointerDown={keepCaret}
+            onClick={() => fontInputRef.current?.click()}
+            className="chef-pressable flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold text-[#11665a] hover:bg-[var(--surface-sunken)] dark:text-[#5eead4]"
+          >
+            <Upload aria-hidden size={14} />
+            <span>Upload .ttf / .otf font</span>
+          </button>
+          {customFonts.length > 0 && (
+            <div className="mt-1 border-t border-[var(--border-hairline)] pt-1">
+              {customFonts.map((cf) => {
+                const selected = cf.id === activeCustomFontId;
+                return (
+                  <button
+                    key={cf.id}
+                    type="button"
+                    onPointerDown={keepCaret}
+                    onClick={() => {
+                      setOverride({
+                        klass: null,
+                        customFontId: cf.id,
+                        customFontName: cf.name,
+                        customCssFamily: cf.cssFamily,
+                      });
+                      setFontMenuOpen(false);
+                    }}
+                    style={{ fontFamily: `"${cf.cssFamily}", sans-serif` }}
+                    className={`chef-pressable flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold ${
+                      selected
+                        ? 'bg-[var(--accent-quiet)] text-[var(--accent-on-quiet)]'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--surface-sunken)]'
+                    }`}
+                  >
+                    <span className="truncate">{cf.fileName}</span>
+                    {selected && <Check aria-hidden size={14} className="shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {fontUploadError && (
+            <p className="mt-1 px-2 text-[11px] font-medium text-[var(--status-danger-text)]">{fontUploadError}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 
@@ -370,6 +483,7 @@ export const PdfParagraphInspector: React.FC<Props> = ({
         <div className="flex flex-col">
           <div className="chef-hide-while-typing flex flex-wrap items-center gap-1.5 pb-1.5">
             {typefaceGroup}
+            {uploadFontControl}
             <span className="flex-1" />
             {grouping}
             {revertButton}
@@ -399,6 +513,7 @@ export const PdfParagraphInspector: React.FC<Props> = ({
               room already is: choosing a paragraph moves nothing (path to 9, part 2). */}
           <div className="flex min-h-12 flex-wrap items-center gap-1.5">
             {typefaceGroup}
+            {uploadFontControl}
             {emphasisGroup}
             {sizeGroup}
             <span className="text-xs font-semibold text-[var(--text-secondary)]">{t("pdf-paragraph-inspector.pt.e75b11")}</span>

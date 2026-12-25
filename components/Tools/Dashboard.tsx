@@ -2,7 +2,7 @@ import { t } from '../../services/i18n/core.ts';
 import { useI18n } from '../../services/i18n/react';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, ChevronRight, Moon, Search, Sun, X } from 'lucide-react';
+import { Search, ShieldCheck, Upload, X } from 'lucide-react';
 import { useAppearance } from '../../hooks/useAppearance';
 import { categoryOrder, tools } from './toolCatalog';
 import type { ToolCardData, ToolCategory } from './toolCatalog';
@@ -156,25 +156,25 @@ const ToolRow: React.FC<{
       to={tool.path}
       state={tool.path === '/view' ? { readAnother: true } : undefined}
       onPointerDown={() => haptic('selection')}
-      className="chef-pressable chef-pressable-row flex min-h-[72px] items-center gap-[14px] px-[14px] py-[10px] outline-none focus-visible:bg-[var(--surface-sunken)] md:min-h-[56px] md:gap-3 md:px-3 md:py-2"
+      className="ik-tool-card chef-pressable flex h-full min-h-[78px] items-center gap-3.5 px-4 py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
     >
       <span
         aria-hidden
-        style={{ backgroundColor: `rgb(${tintFor(tool)} / 0.13)` }}
-        className="grid h-[48px] w-[48px] shrink-0 place-items-center rounded-[12px] md:h-[40px] md:w-[40px]"
+        style={{ backgroundColor: `rgb(${tintFor(tool)} / 0.14)` }}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-xl"
       >
         <ToolIdentity
           tool={tool}
           eager={eager}
-          size={22}
-          assetSize={32}
+          size={21}
+          assetSize={28}
           className="text-[var(--accent-on-quiet)]"
-          assetClassName="h-[32px] w-[32px] object-contain md:h-[28px] md:w-[28px]"
+          assetClassName="h-7 w-7 object-contain"
         />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <span className="chef-wrap-words text-[0.875rem] font-semibold leading-[1.4286] text-[var(--text-primary)] md:text-[0.9375rem]">
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span className="chef-wrap-words text-[0.9375rem] font-bold leading-snug text-[var(--text-primary)]">
             {displayName}
           </span>
           {tool.beta && (
@@ -184,18 +184,12 @@ const ToolRow: React.FC<{
             <Badge tone="neutral" className="!px-1.5 !text-[0.75rem] !tracking-[0.06em]">{t("dashboard.not.available.67a926")}</Badge>
           )}
         </span>
-        {/* One quiet line under the name, as on the Android home screen. Regular
-            weight rather than medium: thirty-four of these stacked at 12px were
-            competing with the titles they sit under. */}
         {subtitle && (
-          <span className="chef-clamp-2 mt-0.5 block text-[0.75rem] font-normal leading-[1.3333] text-[var(--text-secondary)]">
+          <span className="chef-clamp-2 mt-0.5 block text-[0.78rem] font-normal leading-snug text-[var(--text-secondary)]">
             {subtitle}
           </span>
         )}
       </span>
-      {/* Android draws this at 0.72 alpha. Thirty-four of them make a column of
-          their own, and at full strength that column competes with the titles. */}
-      <ChevronRight aria-hidden size={22} className="rtl:rotate-180 shrink-0 text-[var(--text-tertiary)] opacity-70" />
     </Link>
   );
 };
@@ -228,16 +222,16 @@ const RecentToolLink: React.FC<{ tool: ToolCardData }> = ({ tool }) => {
       to={tool.path}
       state={tool.path === '/view' ? { readAnother: true } : undefined}
       onPointerDown={() => haptic('selection')}
-      className="chef-pressable inline-flex min-h-touch max-w-full items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border-hairline)] bg-[var(--surface-raised)] py-1 pe-3.5 ps-1.5 text-[0.875rem] font-semibold leading-[1.3] text-[var(--text-primary)] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+      className="ik-tool-card chef-pressable flex w-full items-center gap-3 px-4 py-2.5 text-[0.875rem] font-semibold text-[var(--text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
     >
       <span
         aria-hidden
-        style={{ backgroundColor: `rgb(${tintFor(tool)} / 0.13)` }}
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+        style={{ backgroundColor: `rgb(${tintFor(tool)} / 0.14)` }}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
       >
-        <ToolIdentity tool={tool} size={16} assetSize={22} className="text-[var(--accent-on-quiet)]" assetClassName="h-[22px] w-[22px] object-contain" />
+        <ToolIdentity tool={tool} size={16} assetSize={20} className="text-[var(--accent-on-quiet)]" assetClassName="h-5 w-5 object-contain" />
       </span>
-      <span className="chef-wrap-words min-w-0">{tool.path === '/view' ? t("dashboard.read.pdf.b00d88") : tool.name}</span>
+      <span className="chef-wrap-words min-w-0 truncate">{tool.path === '/view' ? t("dashboard.read.pdf.b00d88") : tool.name}</span>
     </Link>
   );
 };
@@ -353,196 +347,119 @@ export const Dashboard: React.FC = () => {
     : '';
 
   return (
-    <>
-      <TabHeader
-        title="All-in-One PDF Editor"
-        leading={
-          // Android's 50dp mark at the reader's default text size, and smaller
-          // as that text grows: the mark is fixed artwork beside a name that
-          // scales, so at 200% it was taking a third of a 320px line away from
-          // the product's own name. Dividing by the scale keeps the two in
-          // proportion, and the floor stops it from disappearing.
-          <img
-            src="/pdf-edit/pdf-chef-logo-exact.webp"
-            alt=""
-            aria-hidden
-            width={50}
-            height={50}
-            style={{
-              width: 'clamp(40px, calc(50px / (var(--text-scale, 1) * var(--system-text-scale, 1))), 50px)',
-              height: 'clamp(40px, calc(50px / (var(--text-scale, 1) * var(--system-text-scale, 1))), 50px)',
-            }}
-            className="shrink-0 object-contain md:hidden"
-          />
-        }
-      />
-
-      {/* The page padding sits outside the measure, exactly as `TabHeader` sets
-          it up, so the title, the assurance line, the field and the list all
-          share one left edge. Nested inside the measure it lost 32px at desktop
-          widths and everything below the title sat inset from it. */}
-      <div className="px-4 md:px-8">
-        <div className="mx-auto max-w-4xl">
-          {/* A statement that is always true does not need a container. This was
-              a bordered, shadowed 46px card sitting directly above a bordered
-              38px field and a bordered 46px strip: three lozenges of nearly the
-              same height, radius and weight, and no hierarchy between them.
-              As a line it belongs to the title above it, the field below it
-              becomes the one control in the header, and at 200% text it wraps
-              from the glyph instead of centring four lines against it. */}
-          {/* Three short, ticked promises rather than a sentence: they read at a
-              glance and stay one line in every app language at phone width. The
-              ticks are sized in rem, unlike the tool bubbles, so they keep in
-              proportion to the words at 200% text and wrap with them. */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <ul role="list" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {(["dashboard.private.c63eb6", "dashboard.safe.4f9f0d", "dashboard.no.uploads.6d155c"] as const).map(key => (
-              <li key={key} className="flex items-center gap-1.5 text-[0.8125rem] font-semibold leading-[1.4] text-[var(--status-success-text)]">
-                <span
-                  aria-hidden
-                  className="grid h-[1.125rem] w-[1.125rem] shrink-0 place-items-center rounded-full bg-[var(--status-success-quiet)]"
-                >
-                  <Check size={12} strokeWidth={3} className="h-[0.75rem] w-[0.75rem]" />
-                </span>
-                {t(key)}
-              </li>
-            ))}
-          </ul>
-            <button type="button" onClick={toggleTheme} aria-label="Toggle Light or Dark mode" className="ik-theme-toggle">
-              {isDark ? <Sun size={14} aria-hidden /> : <Moon size={14} aria-hidden />}
-              <span>{isDark ? "Light" : "Dark"}</span>
-            </button>
+    <div className="px-4 pb-10 pt-5 md:px-8 md:pt-7">
+      <div className="mx-auto max-w-6xl">
+        {/* Title Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-[1.65rem] font-extrabold tracking-tight text-[var(--text-primary)] md:text-[2.1rem]">
+            All-in-One PDF Editor
+          </h1>
+          <div className="inline-flex items-center gap-1.5 text-[0.84rem] font-medium text-[var(--text-secondary)]">
+            <ShieldCheck size={17} aria-hidden className="text-[var(--accent-rest)]" />
+            <span>Files stay on your device</span>
           </div>
-          {monetizationAvailable && (
-            <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0 text-xs leading-5 text-[var(--text-secondary)]">
-              {/* The App Store can take seconds to answer at launch. Until it does, the count is
-                  unknown, not zero; the link beside it keeps the row's height meanwhile. */}
-              <span>
-                {access?.unlocked
-                  ? t("dashboard.pro.access.is.active.194781")
-                  : access || !monetizationLoading
-                    ? t("dashboard.full.job.left.in.this.7.day.252761", { v0: freeRemaining ?? 0, count: freeRemaining })
-                    : null}
-              </span>
-              <Link
-                to="/settings"
-                className="chef-pressable relative font-semibold text-[var(--accent-text)] underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3.5 before:content-['']"
-              >
-                {access?.unlocked ? t("dashboard.manage.pro.9af89a") : t("dashboard.unlock.pro.3d173f")}
-              </Link>
-            </p>
-          )}
         </div>
-      </div>
 
-      {/* Search sits above the filter, because a typed query outranks a tapped
-          one. It rides with the page on phones, the way the Android list does;
-          on a tall desktop window it sticks, because there the list runs far
-          enough past the fold for the field to be worth keeping. The sticky
-          element is the full-width one, so the backing colour reaches the
-          window edges rather than stopping at the measure. */}
-      
-
-      <div className="mt-3 px-4 md:sticky md:top-0 md:z-20 md:bg-[var(--surface-canvas)] md:px-8 md:pb-3 md:pt-2">
-        <div className="mx-auto max-w-4xl">
-          {/* 38px of visual inside a 48px target: the label takes the extra
-              five pixels a side back out of the layout, so the rhythm stays
-              Android's and the pressable region still clears the touch floor.
-
-              The prompt is one word, not the Android field's five. A single
-              unwrappable line of "Smart search tools..." read as "Smart search
-              to" at 200% text, which is a prompt that has stopped prompting.
-              A 320px screen at 200% leaves about 190px for the prompt and the
-              interface font is the reader's choice, so two words are not safe
-              across Manrope, a serif or a monospace. One word renders in full
-              in every combination; the accessible name still states the full
-              scope, and the glyph beside it is what makes the field a search
-              field whether or not anything is typed. */}
-          <label
-            htmlFor="tool-search"
-            className="relative -my-[5px] flex min-h-touch w-full items-center"
-          >
-            <Search
-              aria-hidden
-              size={20}
-              className="pointer-events-none absolute start-[16px] top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
-            />
-            <input
-              ref={searchRef}
-              id="tool-search"
-              type="search"
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={openFirstMatch}
-              placeholder={t("dashboard.search.49c266")}
-              aria-label={t("dashboard.search.2fba3d", { count: tools.length })}
-              aria-describedby="tool-search-status"
-              className={cx(
-                // Android's field is 16sp Medium, and so is its prompt. Bold
-                // was making an empty field read as a heading rather than as
-                // something to type into.
-                'w-full rounded-[22px] border border-[var(--border-strong)] bg-[var(--surface-raised)] py-[0.4375rem] ps-[46px] text-[1rem] font-medium leading-[1.375] text-[var(--text-primary)] outline-none transition-colors duration-transition ease-settle placeholder:font-medium placeholder:text-[var(--text-tertiary)] focus:border-[var(--accent-rest)]',
-                // The trailing 44px is reserved only while the clear control is
-                // actually there, so the empty field gives that width back to
-                // the prompt at large text sizes.
-                query ? 'pe-[46px]' : 'pe-[16px]',
-              )}
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={reset}
-                aria-label={t("dashboard.clear.search.3b7ea5")}
-                className="chef-pressable chef-target absolute end-0 top-1/2 grid -translate-y-1/2 place-items-center rounded-[var(--radius-pill)] text-[var(--text-secondary)]"
-              >
-                <X aria-hidden size={20} />
-              </button>
-            )}
-          </label>
-
-          {/* The live region stays mounted so announcements keep working, and
-              it shows itself once it has something to report. A prompt vanishes
-              the moment someone types; this is the line that stays, states what
-              the field just did, and wraps instead of clipping at any text
-              size. */}
-          <p
-            id="tool-search-status"
-            role="status"
-            aria-live="polite"
-            // With no match the empty state below says it; the count stays for screen readers only (ui14 PDF-F-002).
-            className={cx(
-              searching && filteredTools.length > 0
-                ? 'chef-wrap-words mt-2 px-1 text-[0.75rem] font-medium leading-[1.3333] text-[var(--text-secondary)]'
-                : 'sr-only',
-            )}
-          >
-            {resultSummary}
+        {monetizationAvailable && (
+          <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-xs leading-5 text-[var(--text-secondary)]">
+            <span>
+              {access?.unlocked
+                ? t("dashboard.pro.access.is.active.194781")
+                : access || !monetizationLoading
+                  ? t("dashboard.full.job.left.in.this.7.day.252761", { v0: freeRemaining ?? 0, count: freeRemaining })
+                  : null}
+            </span>
+            <Link
+              to="/settings"
+              className="chef-pressable font-semibold text-[var(--accent-text)] underline underline-offset-2"
+            >
+              {access?.unlocked ? t("dashboard.manage.pro.9af89a") : t("dashboard.unlock.pro.3d173f")}
+            </Link>
           </p>
+        )}
 
-          {/* 46px shell, 3px inset, 38px segments. Where the six don't fit one row (German,
-              a narrow phone, large text) the strip becomes equal columns, two full rows of three,
-              instead of scrolling a category out of reach (T-11, DESIGN.md); the row gap is wider than the 48px
-              hit extension so two rows never share a target. The segments grow to fill each row.
-              On desktop the segments keep their own width with the same padding, so the
-              labels sit evenly apart (T-16).
+        {/* Emerald Sage Hero Banner */}
+        <section className="ik-hero-banner relative mt-4 overflow-hidden rounded-2xl px-6 py-6 md:px-10 md:py-8">
+          <div className="relative z-10 flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+            <div className="space-y-4">
+              <h2 className="text-[1.45rem] font-extrabold tracking-tight text-[var(--text-primary)] md:text-[1.85rem]">
+                Drop your PDF here
+              </h2>
+              <Link
+                to="/edit-pdf"
+                className="chef-pressable inline-flex items-center gap-2.5 rounded-xl bg-[#11665a] px-6 py-3 text-[0.95rem] font-semibold text-white shadow-sm transition-colors hover:bg-[#0d5248]"
+              >
+                <Upload size={18} aria-hidden />
+                <span>Choose file</span>
+              </Link>
+            </div>
 
-              Selection is a raised chip on a sunken track — the shape a native
-              segmented control uses — rather than a flat red field. The accent
-              stays, on the label, because selection is one of the things the
-              accent is for. */}
+            {/* Crisp 3D-style PDF Folder SVG Illustration */}
+            <div aria-hidden="true" className="pointer-events-none hidden select-none sm:block md:me-6">
+              <svg width="240" height="146" viewBox="0 0 240 146" fill="none">
+                <defs>
+                  <linearGradient id="ikFolderBack" x1="40" y1="30" x2="200" y2="130" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#5BB89A" />
+                    <stop offset="1" stopColor="#2E8B73" />
+                  </linearGradient>
+                  <linearGradient id="ikFolderFront" x1="36" y1="68" x2="188" y2="138" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#9EDEC5" stopOpacity="0.92" />
+                    <stop offset="1" stopColor="#58B393" stopOpacity="0.95" />
+                  </linearGradient>
+                  <filter id="ikShadow" x="20" y="10" width="200" height="134" filterUnits="userSpaceOnUse">
+                    <feDropShadow dx="0" dy="10" stdDeviation="8" floodColor="#193633" floodOpacity="0.16" />
+                  </filter>
+                </defs>
+                {/* Decorative orbit */}
+                <ellipse cx="122" cy="84" rx="108" ry="34" transform="rotate(-14 122 84)" stroke="#11665a" strokeOpacity="0.18" strokeWidth="1.2" />
+                {/* Sparkles */}
+                <path d="M48 24l2.2 6.8L57 33l-6.8 2.2L48 42l-2.2-6.8L39 33l6.8-2.2L48 24z" fill="#C99B3B" />
+                <path d="M204 102l1.6 4.8 4.8 1.6-4.8 1.6-1.6 4.8-1.6-4.8-4.8-1.6 4.8-1.6 1.6-4.8z" fill="#C99B3B" />
+                <g filter="url(#ikShadow)">
+                  {/* Back folder flap */}
+                  <path d="M56 50c0-6 5-10 11-10h116c6 0 11 5 10 11l-12 72c-1 6-6 10-12 10H64c-6 0-11-5-11-11V50z" fill="url(#ikFolderBack)" />
+                  {/* Back paper */}
+                  <rect x="74" y="26" width="84" height="82" rx="8" transform="rotate(-6 74 26)" fill="#F3EFE6" stroke="#E2DCD0" />
+                  {/* Front PDF sheet */}
+                  <g transform="rotate(8 128 56)">
+                    <rect x="92" y="16" width="84" height="92" rx="8" fill="#FFFDF9" stroke="#E5E0D5" />
+                    <rect x="108" y="32" width="38" height="20" rx="4" fill="#D4583B" />
+                    <text x="127" y="46" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700" fontFamily="Inter, sans-serif">PDF</text>
+                    <rect x="106" y="62" width="52" height="5" rx="2.5" fill="#D8D2C6" />
+                    <rect x="106" y="73" width="44" height="5" rx="2.5" fill="#E3DED4" />
+                    <rect x="106" y="84" width="36" height="5" rx="2.5" fill="#E3DED4" />
+                  </g>
+                  {/* Front translucent folder glass */}
+                  <path d="M40 72c-1-6 4-11 10-11h124c6 0 11 5 10 11l-8 50c-1 6-6 11-12 11H62c-6 0-11-4-12-10L40 72z" fill="url(#ikFolderFront)" stroke="#C6F0DF" strokeOpacity="0.7" />
+                </g>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        {/* Recently Used */}
+        {!searching && category === 'All' && recentTools.length > 0 && (
+          <section aria-labelledby="home-recent-tools" className="mt-6">
+            <h2 id="home-recent-tools" className="text-[1.02rem] font-bold text-[var(--text-primary)]">
+              {t('home.recentTools')}
+            </h2>
+            <ul role="list" className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {recentTools.slice(0, 3).map((tool) => (
+                <li key={tool.id}>
+                  <RecentToolLink tool={tool} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Category Pills + Search Row */}
+        <div className="mt-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div
             ref={categoryBarRef}
             role="group"
             aria-label={t("dashboard.filter.tools.by.category.72789b")}
-            data-wrapped={categoryColumns ? categoryColumns : undefined}
-            style={categoryColumns ? { gridTemplateColumns: `repeat(${categoryColumns}, minmax(0, 1fr))` } : undefined}
-            className={cx(
-              'mt-3 w-full items-stretch gap-x-[2px] gap-y-[12px] rounded-[20px] border border-[var(--border-hairline)] bg-[var(--surface-sunken)] p-[3px] md:w-fit md:max-w-full',
-              categoryColumns ? 'grid' : 'flex flex-wrap',
-            )}
+            className="flex flex-wrap items-center gap-1.5"
           >
             {categoryOrder.map((item) => {
               const selected = item === category;
@@ -554,63 +471,91 @@ export const Dashboard: React.FC = () => {
                   aria-pressed={selected}
                   aria-label={t("dashboard..baa7b4", { v0: t(`category.${item}`), count: count })}
                   onClick={() => setCategory(item)}
-                  style={{ flexGrow: CATEGORY_WEIGHT[item] }}
                   className={cx(
-                    'chef-pressable chef-hit-y flex min-h-[38px] min-w-touch grow shrink-0 basis-auto items-center justify-center whitespace-nowrap rounded-[var(--radius-row)] px-[2px] py-1 md:grow-0 md:px-3',
-                    'text-[0.75rem] leading-[1.3333] transition-colors duration-transition ease-settle min-[360px]:text-[0.8125rem] min-[420px]:text-[0.875rem]',
+                    'ik-cat-pill chef-pressable inline-flex min-h-[36px] items-center justify-center rounded-full px-4 py-1.5 text-[0.875rem] font-semibold transition-colors',
                     selected
-                      ? 'bg-[var(--surface-raised)] font-semibold text-[var(--accent-on-quiet)] shadow-[var(--elevation-raised)] ring-1 ring-inset ring-[var(--border-strong)]'
-                      : 'font-medium text-[var(--text-secondary)]',
+                      ? 'bg-[#11665a] text-white'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)]',
                   )}
                 >
-                  <span aria-hidden>{t(`category.${item}`)}</span>
+                  <span>{item === 'All' ? 'All tools' : t(`category.${item}`)}</span>
                 </button>
               );
             })}
           </div>
-        </div>
-      </div>
 
-      <div className="px-4 md:px-8">
-        <div className="mx-auto max-w-4xl">
-          {/* Recently used: one tap back to a tool used before, at rest only (not while
-              searching or filtering), and absent until a tool has been used. */}
-          {!searching && category === 'All' && recentTools.length > 0 && (
-            <section aria-labelledby="home-recent-tools" className="mt-3.5">
-              <h2 id="home-recent-tools" className="text-[0.8125rem] font-semibold leading-[1.4] text-[var(--text-secondary)]">{t('home.recentTools')}</h2>
-              <ul role="list" className="mt-2 flex flex-wrap gap-2">
-                {recentTools.map((tool) => (
-                  <li key={tool.id} className="max-w-full"><RecentToolLink tool={tool} /></li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {filteredTools.length === 0 ? (
-            <EmptyState
-              icon={<Search size={30} />}
-              title={t("dashboard.no.tool.matches.that.918414")}
-              body={t("dashboard.try.a.plainer.word.for.what.you.4c542c")}
-              action={
-                <Button tone="secondary" onClick={reset}>{category === 'All' ? t("dashboard.clear.search.3b7ea5") : t("dashboard.clear.search.and.filter.747a23")}</Button>
-              }
+          <label htmlFor="tool-search" className="relative flex w-full items-center md:w-72">
+            <Search
+              aria-hidden
+              size={17}
+              className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
             />
-          ) : (
-            <ul className="chef-divided-list mt-3.5 overflow-hidden rounded-[var(--radius-row)] border border-[var(--border-hairline)] bg-[var(--surface-raised)]">
-              {filteredTools.map((tool, index) => (
-                <li key={tool.id}>
-                  {/* Only the rows that can be on screen at first paint fetch
-                      eagerly; the rest of the catalog decodes as it is reached. */}
-                  <ToolRow
-                    tool={tool}
-                    eager={index < 5}
-                    availableOnDevice={true}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
+            <input
+              ref={searchRef}
+              id="tool-search"
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={openFirstMatch}
+              placeholder="Search tools"
+              aria-label={t("dashboard.search.2fba3d", { count: tools.length })}
+              aria-describedby="tool-search-status"
+              className={cx(
+                'w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-raised)] py-2 ps-10 text-[0.9rem] font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]',
+                query ? 'pe-10' : 'pe-3.5',
+              )}
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={reset}
+                aria-label={t("dashboard.clear.search.3b7ea5")}
+                className="chef-pressable absolute end-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-[var(--text-secondary)]"
+              >
+                <X aria-hidden size={16} />
+              </button>
+            )}
+          </label>
         </div>
+
+        <p
+          id="tool-search-status"
+          role="status"
+          aria-live="polite"
+          className={cx(
+            searching && filteredTools.length > 0
+              ? 'mt-2 text-[0.78rem] font-medium text-[var(--text-secondary)]'
+              : 'sr-only',
+          )}
+        >
+          {resultSummary}
+        </p>
+
+        {/* 3-Column Tool Cards Grid */}
+        {filteredTools.length === 0 ? (
+          <EmptyState
+            icon={<Search size={30} />}
+            title={t("dashboard.no.tool.matches.that.918414")}
+            body={t("dashboard.try.a.plainer.word.for.what.you.4c542c")}
+            action={
+              <Button tone="secondary" onClick={reset}>
+                {category === 'All' ? t("dashboard.clear.search.3b7ea5") : t("dashboard.clear.search.and.filter.747a23")}
+              </Button>
+            }
+          />
+        ) : (
+          <ul className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredTools.map((tool, index) => (
+              <li key={tool.id} className="h-full">
+                <ToolRow tool={tool} eager={index < 9} availableOnDevice={true} />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-    </>
+    </div>
   );
 };

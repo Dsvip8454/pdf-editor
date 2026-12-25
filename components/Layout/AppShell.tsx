@@ -2,7 +2,7 @@ import { t } from '../../services/i18n/core.ts';
 import { useI18n } from '../../services/i18n/react';
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useNavigationType, type NavigateFunction } from 'react-router-dom';
-import { ChevronLeft, Download, History, LayoutGrid, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, Download, Headphones, History, LayoutGrid, Moon, SlidersHorizontal, Sun } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { mobileAppLinks } from '../../services/mobileAppWelcome';
 import { toolScreenKey } from '../../services/toolScreenKey';
@@ -11,6 +11,7 @@ import { tools } from '../Tools/toolCatalog';
 import { ToolTop } from '../Tool/ToolTop';
 import { cx } from '../UI/Primitives';
 import { useHaptics } from '../../hooks/useWorkspaceRuntime';
+import { useAppearance } from '../../hooks/useAppearance';
 import { MQ_LG } from '../../hooks/useMediaQuery';
 import './tabBarGlass.css';
 
@@ -329,64 +330,88 @@ const SideRail: React.FC = () => {
   useI18n();
   const location = useLocation();
   const navigate = useNavigate();
+  const { theme, setTheme } = useAppearance();
+  const isDark = theme === 'dark' || (theme === 'system' && typeof document !== 'undefined' && document.documentElement.classList.contains('dark'));
+  const toggleTheme = () => setTheme(isDark ? 'light' : 'dark');
 
   return (
-  <nav
-    aria-label={t("app-shell.primary.efe10c")}
-    className="chef-safe-top chef-safe-x sticky top-0 hidden h-screen w-[13.5rem] shrink-0 flex-col border-e border-[var(--border-hairline)] bg-[var(--surface-raised)] px-3 py-5 md:flex lg:w-[15rem]"
-  >
-    <Link to="/" replace state={TAB_ENTRY} onClick={pressTab('/', navigate)} className="chef-pressable mb-6 flex items-center gap-3 rounded-[var(--radius-control)] px-2 py-1">
-      <img src="/pdf-edit/pdf-chef-logo-exact.webp" alt="" aria-hidden className="h-9 w-9 object-contain" />
-      <span className="min-w-0">
-        <span className="chef-display block leading-tight text-[var(--text-primary)]">ImagesKart PDF</span>
-        <span className="type-caption block font-medium normal-case tracking-normal text-[var(--text-secondary)]">{t("app-shell.on.this.device.38b9d8")}</span>
-      </span>
-    </Link>
+    <header
+      aria-label={t("app-shell.primary.efe10c")}
+      className="chef-safe-top sticky top-0 z-30 w-full border-b border-[var(--border-hairline)] bg-[var(--surface-raised)]/95 backdrop-blur-md"
+    >
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 md:h-16 md:px-8">
+        <div className="flex items-center gap-6 lg:gap-9">
+          <Link
+            to="/"
+            replace
+            state={TAB_ENTRY}
+            onClick={pressTab('/', navigate)}
+            className="chef-pressable flex items-center gap-2.5 outline-none"
+          >
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#11665a] text-white shadow-sm">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M6 3h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/>
+                <path d="M14 3v5h5" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/>
+              </svg>
+            </span>
+            <span className="text-[1.05rem] font-extrabold tracking-tight text-[var(--text-primary)]">
+              ImagesKart
+            </span>
+          </Link>
 
-    <ul className="space-y-1">
-      {TABS.map(({ to, label, icon: Icon, match }) => {
-        const active = match(location.pathname);
-        return (
-          <li key={to}>
-            <NavLink
-              to={to}
-              replace
-              state={TAB_ENTRY}
-              onClick={pressTab(to, navigate)}
-              aria-current={active ? 'page' : undefined}
-              className={cx(
-                'chef-pressable chef-target flex items-center gap-3 rounded-[var(--radius-control)] px-3 font-semibold',
-                active
-                  ? 'bg-[var(--accent-quiet)] text-[var(--accent-on-quiet)]'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]',
-              )}
-            >
-              <Icon aria-hidden size={20} />
-              {label}
-            </NavLink>
-          </li>
-        );
-      })}
-    </ul>
+          <nav aria-label={t("app-shell.primary.efe10c")} className="hidden items-center gap-1 md:flex">
+            {TABS.map(({ to, label, icon: Icon, match }) => {
+              const active = match(location.pathname);
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  replace
+                  state={TAB_ENTRY}
+                  onClick={pressTab(to, navigate)}
+                  aria-current={active ? 'page' : undefined}
+                  className={cx(
+                    'relative inline-flex h-16 items-center gap-2 px-3.5 text-[0.9rem] font-semibold transition-colors',
+                    active
+                      ? 'text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                  )}
+                >
+                  <Icon aria-hidden size={17} strokeWidth={active ? 2.3 : 1.9} />
+                  <span>{label}</span>
+                  {active && (
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-full bg-[var(--accent-rest)]"
+                    />
+                  )}
+                </NavLink>
+              );
+            })}
+          </nav>
+        </div>
 
-    {/* The website's way to the apps on a tablet or computer, where no "get the app" screen opens
-        (owner, 25 Nov 2026). The apps themselves have none. */}
-    {!Capacitor.isNativePlatform() && (
-      <ul className="mt-auto space-y-1">
-        {(['android', 'ios'] as const).map((platform) => (
-          <li key={platform}>
-            <a
-              href={mobileAppLinks[platform]}
-              className="chef-pressable chef-target flex items-center gap-3 rounded-[var(--radius-control)] px-3 text-sm text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]"
-            >
-              <Download aria-hidden size={18} className="shrink-0" />
-              <span className="chef-wrap-words py-1">{t(platform === 'android' ? 'shell.androidApp' : 'shell.iosApp')}</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
-  </nav>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
+            title={isDark ? 'Light mode' : 'Dark mode'}
+            className="chef-pressable inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)]"
+          >
+            {isDark ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}
+          </button>
+          <span aria-hidden className="h-5 w-px bg-[var(--border-hairline)]" />
+          <Link
+            to="/help"
+            className="chef-pressable inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[0.875rem] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)]"
+          >
+            <Headphones size={17} aria-hidden />
+            <span>Help</span>
+          </Link>
+        </div>
+      </div>
+    </header>
   );
 };
 
@@ -581,7 +606,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   // chrome on would otherwise be unmounted by its own state change and come back empty.
   return (
     <ShellChromeContext.Provider value={changeOwnChrome}>
-      <div className="chef-viewport-floor flex" data-chef-route={root ? 'root' : settingsPage ? 'settings-page' : 'tool'}>
+      <div className="chef-viewport-floor flex flex-col" data-chef-route={root ? 'root' : settingsPage ? 'settings-page' : 'tool'}>
         {tabbed && <SideRail />}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* A page behind Settings names itself once, in its own heading (B-024): its header
@@ -637,8 +662,7 @@ export const TabHeader: React.FC<{
           <h1
             className="chef-wrap-words text-[length:var(--type-title2-size)] font-extrabold leading-[var(--type-title2-leading)] tracking-[var(--type-title2-tracking)] text-[var(--text-primary)] md:text-[length:var(--type-title1-size)] md:leading-[var(--type-title1-leading)] md:tracking-[var(--type-title1-tracking)]"
           >
-            {title}
-          </h1>
+            {title} <span className="ik-by-brand">by <span className="ik-by-name">ImagesKart</span></span></h1>
           {subtitle && <p className="type-footnote mt-1 max-w-measure text-[var(--text-secondary)]">{subtitle}</p>}
         </div>
       </div>

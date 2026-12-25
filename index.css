@@ -1365,53 +1365,52 @@ html, body {
   text-rendering: optimizeLegibility;
 }
 
-/* Light Mode — Soft Slate & Royal Indigo */
+/* Light Mode — Emerald Sage Premium */
 html:not(.dark):not([data-theme="dark"]),
 html:not(.dark):not([data-theme="dark"]) body {
-  background: #f4f6fb !important;
-  color: #0f172a !important;
+  background: #f5f6f1 !important;
+  color: #193633 !important;
 }
 
 html:not(.dark):not([data-theme="dark"]) input[type="search"],
 html:not(.dark):not([data-theme="dark"]) input[placeholder*="Search" i] {
   background: #ffffff !important;
-  border: 1px solid #e2e8f0 !important;
-  color: #0f172a !important;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+  border: 1px solid #d7dfd6 !important;
+  color: #193633 !important;
+  box-shadow: 0 1px 2px rgba(25, 54, 51, 0.04) !important;
 }
 
 html:not(.dark):not([data-theme="dark"]) input[type="search"]:focus,
 html:not(.dark):not([data-theme="dark"]) input[placeholder*="Search" i]:focus {
-  border-color: #4f46e5 !important;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16) !important;
+  border-color: #11665a !important;
+  box-shadow: 0 0 0 3px rgba(17, 102, 90, 0.14) !important;
   outline: none !important;
 }
 
-/* Dark Mode — Modern Dark & Electric Indigo */
+/* Dark Mode — Deep Emerald Slate */
 html.dark,
 html[data-theme="dark"],
 .dark body,
 [data-theme="dark"] body {
-  background: radial-gradient(circle at 50% -15%, #1e1b4b 0%, #0b0f19 48%, #070a12 100%) !important;
-  color: #f9fafb !important;
+  background: #0d1615 !important;
+  color: #eff5f2 !important;
 }
 
 .dark input[type="search"],
 .dark input[placeholder*="Search" i],
 [data-theme="dark"] input[type="search"],
 [data-theme="dark"] input[placeholder*="Search" i] {
-  background: rgba(17, 24, 39, 0.92) !important;
-  border: 1px solid rgba(148, 163, 184, 0.22) !important;
-  color: #f9fafb !important;
-  box-shadow: inset 0 1px 2px rgba(2, 6, 23, 0.5) !important;
+  background: #13201e !important;
+  border: 1px solid #263d3a !important;
+  color: #eff5f2 !important;
 }
 
 .dark input[type="search"]:focus,
 .dark input[placeholder*="Search" i]:focus,
 [data-theme="dark"] input[type="search"]:focus,
 [data-theme="dark"] input[placeholder*="Search" i]:focus {
-  border-color: #6366f1 !important;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.24) !important;
+  border-color: #1fa38d !important;
+  box-shadow: 0 0 0 3px rgba(31, 163, 141, 0.22) !important;
   outline: none !important;
 }
 
@@ -1420,46 +1419,59 @@ h1, h2, h3 {
   letter-spacing: -0.025em;
 }
 
-[role="tab"][aria-selected="true"],
-button[aria-pressed="true"] {
-  background: linear-gradient(135deg, #4f46e5, #6366f1) !important;
-  border-color: rgba(99, 102, 241, 0.65) !important;
-  color: #ffffff !important;
-  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.28) !important;
+/* Emerald Hero Banner */
+.ik-hero-banner {
+  background: linear-gradient(135deg, #e7f1ea 0%, #d8eae1 55%, #dfede6 100%);
+  border: 1px solid #cfe3d8;
+}
+.dark .ik-hero-banner,
+[data-theme="dark"] .ik-hero-banner {
+  background: linear-gradient(135deg, #132623 0%, #10201e 60%, #152b27 100%);
+  border: 1px solid #223b37;
 }
 
-.ik-theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  border: 1px solid var(--border-hairline);
+/* Emerald Tool Card */
+.ik-tool-card {
   background: var(--surface-raised);
-  color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-  transition: transform 0.12s ease, border-color 0.15s ease;
-  cursor: pointer;
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(25, 54, 51, 0.04);
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
-.ik-theme-toggle:hover {
-  border-color: var(--accent-rest);
+.ik-tool-card:hover {
+  border-color: rgba(17, 102, 90, 0.38);
+  box-shadow: 0 6px 18px rgba(25, 54, 51, 0.07);
+  transform: translateY(-1px);
 }
-.ik-theme-toggle:active {
-  transform: scale(0.97);
+.dark .ik-tool-card:hover,
+[data-theme="dark"] .ik-tool-card:hover {
+  border-color: rgba(31, 163, 141, 0.45);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
 }
 
+/* Active Category Pill */
+.ik-cat-pill[aria-pressed="true"] {
+  background: #11665a !important;
+  color: #ffffff !important;
+  border-color: #11665a !important;
+  box-shadow: 0 2px 8px rgba(17, 102, 90, 0.22);
+}
+.dark .ik-cat-pill[aria-pressed="true"],
+[data-theme="dark"] .ik-cat-pill[aria-pressed="true"] {
+  background: #1fa38d !important;
+  color: #06211d !important;
+  border-color: #1fa38d !important;
+}
 
-/* Scrollbars adapted per theme */
+/* Scrollbars */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #eef2f7; }
-::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
-::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+::-webkit-scrollbar-track { background: #eceee6; }
+::-webkit-scrollbar-thumb { background: #c5d1c8; border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: #9db0a3; }
 
-.dark ::-webkit-scrollbar-track, [data-theme="dark"] ::-webkit-scrollbar-track { background: #0b0f19; }
-.dark ::-webkit-scrollbar-thumb, [data-theme="dark"] ::-webkit-scrollbar-thumb { background: #334155; }
-.dark ::-webkit-scrollbar-thumb:hover, [data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: #475569; }
+.dark ::-webkit-scrollbar-track, [data-theme="dark"] ::-webkit-scrollbar-track { background: #0d1615; }
+.dark ::-webkit-scrollbar-thumb, [data-theme="dark"] ::-webkit-scrollbar-thumb { background: #263d3a; }
+.dark ::-webkit-scrollbar-thumb:hover, [data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: #365652; }
 /* === ARCTIC SLATE HD THEME END === */
 
 /* === BY_IMAGESKART_START === */
@@ -1475,7 +1487,7 @@ button[aria-pressed="true"] {
   vertical-align: baseline;
 }
 .ik-by-name {
-  color: #4f46e5;
+  color: #11665a;
   font-weight: 600;
 }
 .dark .ik-by-brand,
@@ -1484,6 +1496,6 @@ button[aria-pressed="true"] {
 }
 .dark .ik-by-name,
 [data-theme="dark"] .ik-by-name {
-  color: #818cf8;
+  color: #2dd4bf;
 }
 /* === BY_IMAGESKART_END === */

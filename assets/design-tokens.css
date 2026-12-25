@@ -77,37 +77,37 @@
      Contrast ratios for every pair are computed by scripts/check-token-contrast.mjs
      and written in design-system/MASTER.md. Text clears 4.5:1 on canvas, raised
      and sunken; --border-strong, which bounds a control, clears 3:1 on all three. */
-  --surface-canvas: #f4f6fb;
+  --surface-canvas: #f5f6f1;
   --surface-raised: #ffffff;
-  --surface-sunken: #eef2f7;
-  --surface-chrome: rgba(244, 246, 251, 0.94);
+  --surface-sunken: #eceee6;
+  --surface-chrome: rgba(255, 255, 255, 0.96);
   --surface-scrim: rgba(29, 26, 22, 0.42);
   /* The hairline separates and only has to be seen; the strong edge bounds a
      control and so owes 3:1 against every surface it can be drawn on. */
-  --border-hairline: #e2e8f0;
-  --border-strong: #64748b;
-  --text-primary: #0f172a;
-  --text-body: #1e293b;
-  --text-secondary: #475569;
-  --text-tertiary: #64748b;
+  --border-hairline: #e2e7df;
+  --border-strong: #b8c4bc;
+  --text-primary: #193633;
+  --text-body: #24423e;
+  --text-secondary: #50645f;
+  --text-tertiary: #6b7e79;
   --text-on-accent: #ffffff;
-  --accent-rest: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-quiet: #eef2ff;
-  --accent-on-quiet: #3730a3;
+  --accent-rest: #11665a;
+  --accent-hover: #0d5248;
+  --accent-quiet: #e3f1ec;
+  --accent-on-quiet: #11665a;
   /* As text the fill colour is one step too light on the sunken surface, so
      accent-coloured labels use the darker step. */
-  --accent-text: #4f46e5;
-  --focus-ring: #4f46e5;
-  --status-success-text: #0d9488;
-  --status-success-quiet: #ccfbf1;
+  --accent-text: #11665a;
+  --focus-ring: #11665a;
+  --status-success-text: #11665a;
+  --status-success-quiet: #e3f1ec;
   --status-caution-text: #845600;
   --status-caution-quiet: #f8eed6;
   --status-danger-text: #a3301c;
   --status-danger-quiet: #fae6df;
   /* A slot is a value in a sentence that opens an editor. */
   --slot-tint: var(--accent-quiet);
-  --chef-tab-rest: #64748b;
+  --chef-tab-rest: #50645f;
 
   /* --- Typography --- */
   /* `-apple-system` and `system-ui` are deliberately absent, and the CJK faces deliberately named.
@@ -226,31 +226,31 @@
 }
 
 .dark {
-  --surface-canvas: #0b0f19;
-  --surface-raised: #111827;
-  --surface-sunken: #1e293b;
-  --surface-chrome: rgba(11, 15, 25, 0.94);
+  --surface-canvas: #0d1615;
+  --surface-raised: #13201e;
+  --surface-sunken: #1a2b28;
+  --surface-chrome: rgba(13, 22, 21, 0.95);
   --surface-scrim: rgba(0, 0, 0, 0.6);
-  --border-hairline: #1f2937;
-  --border-strong: #64748b;
-  --text-primary: #f9fafb;
-  --text-body: #e5e7eb;
-  --text-secondary: #94a3b8;
-  --text-tertiary: #64748b;
+  --border-hairline: #223633;
+  --border-strong: #3a5652;
+  --text-primary: #eff5f2;
+  --text-body: #dce7e2;
+  --text-secondary: #9cb3ac;
+  --text-tertiary: #738c85;
   --text-on-accent: #ffffff;
-  --accent-rest: #6366f1;
-  --accent-hover: #4f46e5;
-  --accent-quiet: rgba(99, 102, 241, 0.16);
-  --accent-on-quiet: #a5b4fc;
-  --accent-text: #818cf8;
-  --focus-ring: #818cf8;
+  --accent-rest: #1fa38d;
+  --accent-hover: #178a77;
+  --accent-quiet: rgba(31, 163, 141, 0.16);
+  --accent-on-quiet: #5eead4;
+  --accent-text: #2dd4bf;
+  --focus-ring: #2dd4bf;
   --status-success-text: #2dd4bf;
-  --status-success-quiet: rgba(20, 184, 166, 0.16);
+  --status-success-quiet: rgba(31, 163, 141, 0.16);
   --status-caution-text: #e7bb65;
   --status-caution-quiet: rgba(231, 187, 101, 0.14);
   --status-danger-text: #ff9f88;
   --status-danger-quiet: rgba(255, 159, 136, 0.14);
-  --chef-tab-rest: #94a3b8;
+  --chef-tab-rest: #9cb3ac;
 
   --elevation-raised: none;
   --elevation-chip: 0 1px 2px rgba(0, 0, 0, 0.5);

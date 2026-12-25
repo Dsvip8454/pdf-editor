@@ -1,0 +1,295 @@
+/*
+ * PDF Chef design tokens — CSS mirror of assets/design-tokens.json.
+ * Source of truth for both files: docs/brand-guidelines.md.
+ * Values authored in OKLCH intent, shipped as sRGB hex so iOS 15 WebKit renders them.
+ * If you change a value here, change the same value in assets/design-tokens.json.
+ */
+
+:root {
+  /* --- Paper: warm neutral, a faint yellow-brown cast like uncoated stock ---
+     Canvas is 50, the raised card is 25 (white), the sunken track is 100. Every
+     step keeps the same warm hue so light and dark sit on one ground. */
+  --paper-25: #ffffff;
+  --paper-50: #faf7f2;
+  --paper-100: #f2ede5;
+  --paper-200: #e6dfd4;
+  --paper-300: #d3c9ba;
+  --paper-400: #a89c8c;
+  --paper-500: #857a6b;
+  --paper-600: #6f665c;
+  --paper-700: #57504a;
+  --paper-800: #34302a;
+  --paper-900: #1d1a16;
+  --paper-950: #14120f;
+
+  /* --- Ink: the single accent, one tomato red --- */
+  --ink-25: #fef6f3;
+  --ink-50: #fbe9e3;
+  --ink-100: #f6d3c8;
+  --ink-200: #ffc2b2;
+  --ink-300: #ff8a70;
+  --ink-400: #c9402a;
+  --ink-500: #c63c24;
+  --ink-600: #c23a22;
+  --ink-700: #a93119;
+  --ink-800: #8a2814;
+  --ink-900: #3a2018;
+  --ink-950: #24120d;
+
+  /* --- Status --- */
+  --success-50: #ecf3ea;
+  --success-100: #d7e7d3;
+  --success-200: #b6d2b0;
+  --success-300: #96be8e;
+  --success-400: #6d9a63;
+  --success-500: #4e7a46;
+  --success-600: #3f6538;
+  --success-700: #34512e;
+  --success-800: #2a3f26;
+  --success-900: #20301e;
+  --success-950: #141d13;
+
+  --caution-50: #fbf1e0;
+  --caution-100: #f6e3c2;
+  --caution-200: #eccd97;
+  --caution-300: #e0b368;
+  --caution-400: #c8933a;
+  --caution-500: #a9761b;
+  --caution-600: #8c6014;
+  --caution-700: #704c11;
+  --caution-800: #573b0f;
+  --caution-900: #422d0d;
+  --caution-950: #291c08;
+
+  --danger-50: #fbecea;
+  --danger-100: #f7d8d3;
+  --danger-200: #eeb3a9;
+  --danger-300: #e09285;
+  --danger-400: #c4634f;
+  --danger-500: #a6412f;
+  --danger-600: #8c3526;
+  --danger-700: #712b1f;
+  --danger-800: #57221a;
+  --danger-900: #421a14;
+  --danger-950: #28100c;
+
+  /* --- Semantic: light ---
+     Contrast ratios for every pair are computed by scripts/check-token-contrast.mjs
+     and written in design-system/MASTER.md. Text clears 4.5:1 on canvas, raised
+     and sunken; --border-strong, which bounds a control, clears 3:1 on all three. */
+  --surface-canvas: #faf7f2;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f2ede5;
+  --surface-chrome: rgba(250, 247, 242, 0.94);
+  --surface-scrim: rgba(29, 26, 22, 0.42);
+  /* The hairline separates and only has to be seen; the strong edge bounds a
+     control and so owes 3:1 against every surface it can be drawn on. */
+  --border-hairline: #e6dfd4;
+  --border-strong: #857a6b;
+  --text-primary: #1d1a16;
+  --text-body: #34302a;
+  --text-secondary: #57504a;
+  --text-tertiary: #6f665c;
+  --text-on-accent: #ffffff;
+  --accent-rest: #c23a22;
+  --accent-hover: #a5301b;
+  --accent-quiet: #fbe9e3;
+  --accent-on-quiet: #8a2814;
+  /* As text the fill colour is one step too light on the sunken surface, so
+     accent-coloured labels use the darker step. */
+  --accent-text: #a93119;
+  --focus-ring: #1d1a16;
+  --status-success-text: #2f6a35;
+  --status-success-quiet: #e9f1e4;
+  --status-caution-text: #845600;
+  --status-caution-quiet: #f8eed6;
+  --status-danger-text: #a3301c;
+  --status-danger-quiet: #fae6df;
+  /* A slot is a value in a sentence that opens an editor. */
+  --slot-tint: var(--accent-quiet);
+  --chef-tab-rest: #6f665c;
+
+  /* --- Typography --- */
+  /* `-apple-system` and `system-ui` are deliberately absent, and the CJK faces deliberately named.
+     On iOS those two keywords switch off per-glyph font fallback: a character the system UI font
+     has no glyph for is drawn as an empty box and nothing later in the stack is consulted, not
+     even the generic. A Chinese file name, or the message naming the characters an edit could not
+     write, came out as a row of boxes. "SF Pro Text" is the same typeface on Apple platforms and
+     does fall back, so naming it directly costs nothing and restores the rest of the list. */
+  --font-cjk: "PingFang SC", "PingFang TC", "Hiragino Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", "Apple SD Gothic Neo", "Malgun Gothic";
+  --font-system: "SF Pro Text", BlinkMacSystemFont, "Segoe UI", Roboto, var(--font-cjk), "Noto Sans Arabic", "Geeza Pro", "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", sans-serif;
+  --font-ui: "Inter Variable", "Inter", var(--font-system);
+  --font-numeric: "Inter Variable", var(--font-system);
+  /* Titles and the tool sentence only. A system serif, chosen per script below,
+     so nothing is downloaded. Everything else follows the interface font the
+     person picks in Settings. */
+  --font-display: "Iowan Old Style", Charter, "Noto Serif", Georgia, serif;
+  --font-display-weight: 600;
+
+  /* The Android app's six fixed UI sizes are the size authority for the whole
+     product, because the two shells ship the same typeface at the same density
+     and a WebView CSS pixel is an Android dp. Meta 12/16, Body 14/20,
+     Emphasis 16/22, Title 20/26, Heading 24/30, Display 30/36. Caption and
+     footnote are both the Meta step; they differ by weight and case, not size,
+     so the product carries six sizes rather than seven. */
+  --type-caption-size: 0.75rem;
+  --type-caption-leading: 1.3333;
+  --type-caption-tracking: 0.01em;
+  --type-footnote-size: 0.75rem;
+  --type-footnote-leading: 1.3333;
+  --type-footnote-tracking: 0.005em;
+  --type-body-size: 0.875rem;
+  --type-body-leading: 1.4286;
+  --type-body-tracking: 0em;
+  --type-callout-size: 1rem;
+  --type-callout-leading: 1.375;
+  --type-callout-tracking: -0.002em;
+  --type-title3-size: 1.25rem;
+  --type-title3-leading: 1.3;
+  --type-title3-tracking: -0.008em;
+  --type-title2-size: 1.5rem;
+  --type-title2-leading: 1.25;
+  --type-title2-tracking: -0.014em;
+  --type-title1-size: 1.875rem;
+  --type-title1-leading: 1.2;
+  --type-title1-tracking: -0.02em;
+  /* Display is the same 30/36 step as title1. The Android scale stops there, so
+     a larger web-only step would be a seventh size nothing on a phone earns. */
+  --type-display-size: 1.875rem;
+  --type-display-leading: 1.2;
+  --type-display-tracking: -0.024em;
+
+  /* --- Space --- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* --- Radius --- */
+  --radius-control: 999px;
+  --radius-field: 10px;
+  --radius-row: 1rem;
+  --radius-panel: 10px;
+  --radius-sheet: 18px;
+  --radius-pill: 999px;
+  --radius-slot: 6px;
+  --radius-pop: 10px;
+
+  /* --- Size --- */
+  /* One touch floor for the whole product. Android's 48dp is the larger of the
+     two platform minimums and is what the native reader's own controls already
+     use, so the WebView takes the same number rather than shipping a 44px web
+     floor beside a 48dp native one. Visual boxes set by platform rhythm stay
+     where they are; only the pressable region reaches this. */
+  --size-touch-target: 48px;
+  --size-tab-bar: 54px;
+  /* The tab bar's own parts: 8px of glass, 12px of tab padding and the 22px icon,
+     plus the gap and label in rem, so the measured height grows with the
+     readable-text size. At default text the 54px token still wins (compact
+     Liquid Glass bar, owner 21 Dec 2026; it was 60px). The bar
+     floats 10px above the edge, or 10px down into a home-indicator inset, and
+     this height takes that in. Every surface that floats above the bar, and the
+     content inset beneath it, derive from this one value, so a large text size
+     can never leave a floating control parked behind the chrome. */
+  --size-tab-bar-readable: calc(
+    max(var(--size-tab-bar), calc(42px + 0.6875rem)) + max(10px - env(safe-area-inset-bottom, 0px), -10px)
+  );
+  --size-nav-bar: 44px;
+  --size-reading-measure: 68ch;
+
+  /* --- Elevation ---
+     Surfaces are flat and bounded by a hairline; only floating panels and sheets
+     lift. The selected chip of a segmented strip keeps a small lift of its own
+     (--elevation-chip) so the current choice stays easy to find. */
+  --elevation-raised: none;
+  --elevation-chip: 0 1px 2px rgba(60, 40, 20, 0.14);
+  --elevation-panel: 0 0 0 1px #e6dfd4, 0 12px 30px -12px rgba(60, 40, 20, 0.22);
+  --elevation-sheet: 0 0 0 1px #e2dacd, 0 22px 50px -16px rgba(60, 40, 20, 0.34);
+
+  /* --- Motion: critically damped by default --- */
+  --duration-instant: 80ms;
+  --duration-tap: 120ms;
+  --duration-transition: 220ms;
+  --duration-sheet: 320ms;
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.55, 0, 0.45, 1);
+
+  /* --- Readable text size preference --- */
+  --text-scale: 1;
+}
+
+.dark {
+  --surface-canvas: #14120f;
+  --surface-raised: #1c1915;
+  --surface-sunken: #24201b;
+  --surface-chrome: rgba(20, 18, 15, 0.94);
+  --surface-scrim: rgba(0, 0, 0, 0.6);
+  --border-hairline: #332d25;
+  --border-strong: #857a6a;
+  --text-primary: #f4eee4;
+  --text-body: #e2dacd;
+  --text-secondary: #bfb4a5;
+  --text-tertiary: #9e9385;
+  --text-on-accent: #ffffff;
+  --accent-rest: #c9402a;
+  --accent-hover: #b5361f;
+  --accent-quiet: #3a2018;
+  --accent-on-quiet: #ffc2b2;
+  --accent-text: #ff8a70;
+  --focus-ring: #f4eee4;
+  --status-success-text: #93cf8e;
+  --status-success-quiet: rgba(147, 207, 142, 0.14);
+  --status-caution-text: #e7bb65;
+  --status-caution-quiet: rgba(231, 187, 101, 0.14);
+  --status-danger-text: #ff9f88;
+  --status-danger-quiet: rgba(255, 159, 136, 0.14);
+  --chef-tab-rest: #9e9385;
+
+  --elevation-raised: none;
+  --elevation-chip: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --elevation-panel: 0 0 0 1px #332d25, 0 12px 30px -12px rgba(0, 0, 0, 0.6);
+  --elevation-sheet: 0 0 0 1px #3a332a, 0 22px 50px -16px rgba(0, 0, 0, 0.7);
+}
+
+/* Readable text size steps. Applied on <html> by the appearance preference. */
+html[data-text-scale='small'] { --text-scale: 0.92; }
+html[data-text-scale='default'] { --text-scale: 1; }
+html[data-text-scale='large'] { --text-scale: 1.14; }
+html[data-text-scale='larger'] { --text-scale: 1.3; }
+
+/* Local system faces preserve the correct regional CJK glyph forms; Inter stays first. */
+:root:lang(ja) {
+  --font-cjk: "Hiragino Sans", "Yu Gothic", "Noto Sans CJK JP", "Meiryo", sans-serif;
+}
+:root:lang(ko) {
+  --font-cjk: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", sans-serif;
+}
+:root:lang(zh-Hant) {
+  --font-cjk: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif;
+}
+
+/* The title serif, chosen by script. Arabic and Hindi have no dependable serif
+   on phones, so they keep the interface font (at the display weight). */
+:root:lang(ja) {
+  --font-display: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", serif;
+}
+:root:lang(zh-Hans) {
+  --font-display: "Songti SC", "Noto Serif CJK SC", serif;
+}
+:root:lang(zh-Hant) {
+  --font-display: "Songti TC", "Noto Serif CJK TC", serif;
+}
+:root:lang(ko) {
+  --font-display: "AppleMyungjo", "Noto Serif CJK KR", serif;
+}
+:root:lang(ar),
+:root:lang(hi) {
+  --font-display: var(--font-ui);
+}

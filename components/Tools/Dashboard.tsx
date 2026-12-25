@@ -2,7 +2,7 @@ import { t } from '../../services/i18n/core.ts';
 import { useI18n } from '../../services/i18n/react';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, ShieldCheck, Upload, X } from 'lucide-react';
+import { ArrowRight, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useAppearance } from '../../hooks/useAppearance';
 import { categoryOrder, tools } from './toolCatalog';
 import type { ToolCardData, ToolCategory } from './toolCatalog';
@@ -381,17 +381,37 @@ export const Dashboard: React.FC = () => {
         {/* Emerald Sage Hero Banner */}
         <section className="ik-hero-banner relative mt-4 overflow-hidden rounded-2xl px-6 py-6 md:px-10 md:py-8">
           <div className="relative z-10 flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-            <div className="space-y-4">
-              <h2 className="text-[1.45rem] font-extrabold tracking-tight text-[var(--text-primary)] md:text-[1.85rem]">
-                Drop your PDF here
+            <div className="max-w-xl space-y-3">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#11665a]/10 px-3 py-1 text-[0.76rem] font-semibold text-[#11665a] dark:bg-[#1fa38d]/15 dark:text-[#5eead4]">
+                <Sparkles size={13} aria-hidden />
+                <span>Limited-period free access · {tools.length} PDF tools</span>
+              </div>
+              <h2 className="text-[1.45rem] font-extrabold leading-tight tracking-tight text-[var(--text-primary)] md:text-[1.85rem]">
+                Edit, Merge &amp; Convert PDFs Instantly
               </h2>
-              <Link
-                to="/edit-pdf"
-                className="chef-pressable inline-flex items-center gap-2.5 rounded-xl bg-[#11665a] px-6 py-3 text-[0.95rem] font-semibold text-white shadow-sm transition-colors hover:bg-[#0d5248]"
-              >
-                <Upload size={18} aria-hidden />
-                <span>Choose file</span>
-              </Link>
+              <p className="text-[0.9rem] leading-relaxed text-[var(--text-secondary)]">
+                Fast, private &amp; browser-based — your documents stay 100% on your device.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {(['EDIT_PDF', 'MERGE', 'COMPRESS', 'SIGN_PDF'] as const)
+                  .map((code) => tools.find((item) => item.androidTool === code))
+                  .filter((item): item is ToolCardData => Boolean(item))
+                  .map((item, idx) => (
+                    <Link
+                      key={item.id}
+                      to={item.path}
+                      className={cx(
+                        'chef-pressable inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[0.84rem] font-semibold transition-colors',
+                        idx === 0
+                          ? 'bg-[#11665a] text-white shadow-sm hover:bg-[#0d5248]'
+                          : 'border border-[var(--border-hairline)] bg-[var(--surface-raised)] text-[var(--text-primary)] hover:border-[#11665a] hover:text-[#11665a] dark:hover:border-[#1fa38d] dark:hover:text-[#5eead4]',
+                      )}
+                    >
+                      <span>{item.name}</span>
+                      {idx === 0 && <ArrowRight size={15} aria-hidden />}
+                    </Link>
+                  ))}
+              </div>
             </div>
 
             {/* Crisp 3D-style PDF Folder SVG Illustration */}

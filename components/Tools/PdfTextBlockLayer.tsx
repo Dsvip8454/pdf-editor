@@ -426,6 +426,7 @@ const BlockEditor: React.FC<{
   const editableRef = useRef<HTMLDivElement>(null);
   const outlineRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
+  const [customBox, setCustomBox] = useState<{ w: number; h: number } | null>(null);
   const [composing, setComposing] = useState(false);
   const committedText = useRef(edit?.text ?? block.text);
   const committedStyles = useRef(edit?.segments ?? blockStyledSegments(block, inks));
@@ -627,10 +628,12 @@ const BlockEditor: React.FC<{
     const outline = outlineRef.current;
     if (!element || !outline) return;
     const style = getComputedStyle(element);
-    outline.style.width = `${Number.parseFloat(style.width) / iosZoomGuard}px`;
-    outline.style.height = `${keepsOriginalRows ? block.height * displayScale
-      : Number.parseFloat(style.height) / iosZoomGuard - hitPadding * displayScale * 2}px`;
-  }, [isActive, text, showPreview, currentPreview, block.height, displayScale, iosZoomGuard, keepsOriginalRows, hitPadding]);
+    const autoW = Number.parseFloat(style.width) / iosZoomGuard;
+    const autoH = keepsOriginalRows ? block.height * displayScale
+      : Number.parseFloat(style.height) / iosZoomGuard - hitPadding * displayScale * 2;
+    outline.style.width = `${customBox ? Math.max(customBox.w, autoW) : autoW}px`;
+    outline.style.height = `${customBox ? Math.max(customBox.h, autoH) : autoH}px`;
+  }, [isActive, text, showPreview, currentPreview, block.height, displayScale, iosZoomGuard, keepsOriginalRows, hitPadding, customBox]);
 
   // A centred one-line heading grows both ways as it is typed, and a flush-right one grows
   // leftwards, as the saved page will have them; the box would otherwise grow only to the right.
@@ -782,9 +785,10 @@ const BlockEditor: React.FC<{
           // computed font size clears iOS's threshold while the paragraph keeps its exact size.
           transform: iosZoomGuard > 1 ? `scale(${1 / iosZoomGuard})` : undefined,
           transformOrigin: '0 0',
+          width: customBox ? unit(customBox.w) : undefined,
           minWidth: unit(Math.max(block.width, block.measure) * displayScale),
-          height: keepsOriginalRows ? unit((block.height + hitPadding * 2) * displayScale) : undefined,
-          minHeight: unit(((showPreview ? currentPreview!.height : block.height) + hitPadding * 2) * displayScale),
+          height: !customBox && keepsOriginalRows ? unit((block.height + hitPadding * 2) * displayScale) : undefined,
+          minHeight: unit(Math.max((showPreview ? currentPreview!.height : block.height) * displayScale, customBox?.h ?? 0) + hitPadding * 2 * displayScale),
           paddingTop: unit(hitPadding * displayScale),
           paddingBottom: unit(hitPadding * displayScale),
           // An indent is a left-edge idea. Applied under centring or right alignment it adds to the
@@ -810,8 +814,8 @@ const BlockEditor: React.FC<{
           caretColor: inkColor,
           // Only the explicit line model may introduce a line. The focused native surface stays
           // intact; after blur the settled export layout supplies the rendered preview.
-          whiteSpace: 'pre',
-          overflowWrap: 'normal',
+          whiteSpace: customBox ? 'pre-wrap' : 'pre',
+          overflowWrap: customBox ? 'break-word' : 'normal',
           wordBreak: 'normal',
           outline: 'none',
           cursor: 'text',
@@ -827,7 +831,53 @@ const BlockEditor: React.FC<{
       {isActive && (
         <div ref={outlineRef} aria-hidden="true" data-testid="pdf-block-outline" className="pointer-events-none absolute"
           style={{ left: 0, top: hitPadding * displayScale, borderRadius: 2,
-            boxShadow: '0 0 0 2px var(--accent-rest, #2563eb)' }} />
+            boxShadow: '0 0 0 2px var(--accent-rest, #2563eb)' }}>
+        {isActive && enabled && (
+          <div
+            data-testid="pdf-block-resize-handle"
+            title="Drag to resize box"
+            className="pointer-events-auto absolute"
+            style={{
+              right: -7,
+              bottom: -7,
+              width: 14,
+              height: 14,
+              borderRadius: 3,
+              backgroundColor: '#b91c1c',
+              border: '2px solid #ffffff',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.35)',
+              cursor: 'nwse-resize',
+              touchAction: 'none',
+              zIndex: 5,
+            }}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              event.preventDefault();
+              const target = event.currentTarget;
+              target.setPointerCapture(event.pointerId);
+              const rect = outlineRef.current?.getBoundingClientRect();
+              const startX = event.clientX;
+              const startY = event.clientY;
+              const startW = rect ? rect.width : Math.max(block.width, block.measure) * displayScale;
+              const startH = rect ? rect.height : block.height * displayScale;
+              const onMove = (moveEvent: PointerEvent) => {
+                setCustomBox({
+                  w: Math.max(40, startW + (moveEvent.clientX - startX)),
+                  h: Math.max(18, startH + (moveEvent.clientY - startY)),
+                });
+              };
+              const onUp = () => {
+                target.removeEventListener('pointermove', onMove);
+                target.removeEventListener('pointerup', onUp);
+                target.removeEventListener('pointercancel', onUp);
+              };
+              target.addEventListener('pointermove', onMove);
+              target.addEventListener('pointerup', onUp);
+              target.addEventListener('pointercancel', onUp);
+            }}
+          />
+        )}
+      </div>
       )}
       {showPreview && currentPreview && (
         <svg aria-hidden="true" data-testid="pdf-block-preview" data-preview-block-id={block.id}

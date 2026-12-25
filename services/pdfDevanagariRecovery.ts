@@ -703,14 +703,28 @@ export const learnPreBaseMatra = (
     const unknowns = new Set<number>();
     words.forEach((word) => word.forEach((g) => { if (!base.glyphParts.has(g)) unknowns.add(g); }));
     const learntVariants: number[] = [];
+    const learntSet = new Set<number>();
     for (const g of unknowns) {
-      if (learntVariants.length > 16) break;
+      if (learntSet.size > 24) break;
       const trialParts = new Map(base.glyphParts);
       trialParts.set(g, [{ text: I_MATRA, preBase: true }]);
       const trialFace: RecoveryFace = { ...base, glyphParts: trialParts, cache: new Map() };
       const proven = words.some((word) => word.includes(g) && recoverWord(trialFace, word) !== null);
-      if (proven) learntVariants.push(g);
+      if (proven) learntSet.add(g);
     }
+    // Also prove words containing 2..4 distinct i-matra width variants together (e.g. तिथि)
+    for (const word of words) {
+      const missing = [...new Set(word.filter((g) => !base.glyphParts.has(g) && !learntSet.has(g)))];
+      if (missing.length < 1 || missing.length > 4) continue;
+      const trialParts = new Map(base.glyphParts);
+      learntSet.forEach((g) => trialParts.set(g, [{ text: I_MATRA, preBase: true }]));
+      missing.forEach((g) => trialParts.set(g, [{ text: I_MATRA, preBase: true }]));
+      const trialFace: RecoveryFace = { ...base, glyphParts: trialParts, cache: new Map() };
+      if (recoverWord(trialFace, word) !== null) {
+        missing.forEach((g) => learntSet.add(g));
+      }
+    }
+    learntVariants.push(...learntSet);
     if (learntVariants.length > 0) {
       const merged = new Map(base.glyphParts);
       learntVariants.forEach((g) => merged.set(g, [{ text: I_MATRA, preBase: true }]));
@@ -905,7 +919,11 @@ export const recoverDrawnItems = (
       devanagariGlyphs: state.failed ? 'unproven' as const : 'recovered' as const,
     };
   });
-  return { items: mergeSplitWords(recovered, outcomes.map((outcome) => [...outcome.characters.keys()])), wrongMaps };
+  const fixedConjuncts = recovered.map((item) => {
+    const cleaned = item.text.replace(/([\u0915-\u0939\u0958-\u095f]\u094d)[ \u00a0]+(?=[\u0915-\u0939\u0958-\u095f])/gu, '$1');
+    return cleaned === item.text ? item : { ...item, text: cleaned, sourceText: item.sourceText ?? item.text };
+  });
+  return { items: mergeSplitWords(fixedConjuncts, outcomes.map((outcome) => [...outcome.characters.keys()])), wrongMaps };
 };
 
 /**

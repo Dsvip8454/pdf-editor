@@ -40,6 +40,8 @@ interface FoxitRibbonProps {
   canSave: boolean;
   isProcessing: boolean;
   findOpen: boolean;
+  editObjectsOpen: boolean;
+  onToggleEditObjects: () => void;
   zoom: number;
   pageNumber: number;
   pageCount: number;
@@ -121,6 +123,8 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
   canSave,
   isProcessing,
   findOpen,
+  editObjectsOpen,
+  onToggleEditObjects,
   zoom,
   pageNumber,
   pageCount,
@@ -333,6 +337,7 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
           <>
             <RibbonButton icon={<Type size={17} />} label="Add Text" onClick={onAddText} />
             <RibbonButton icon={<ImagePlus size={17} />} label="Add Image" onClick={onAddImage} />
+            <RibbonButton icon={<Layers size={17} />} label="Edit Objects" onClick={onToggleEditObjects} active={editObjectsOpen} title="Select, move, or remove existing PDF images" />
             <Divider />
             <RibbonButton icon={<Square size={17} />} label="Rectangle" onClick={() => onQuickPreset('shape-rectangle')} />
             <RibbonButton icon={<Circle size={17} />} label="Ellipse" onClick={() => onQuickPreset('shape-ellipse')} />

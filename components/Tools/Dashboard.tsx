@@ -2,7 +2,8 @@ import { t } from '../../services/i18n/core.ts';
 import { useI18n } from '../../services/i18n/react';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, ChevronRight, Search, X } from 'lucide-react';
+import { Check, ChevronRight, Moon, Search, Sun, Upload, X } from 'lucide-react';
+import { useAppearance } from '../../hooks/useAppearance';
 import { categoryOrder, tools } from './toolCatalog';
 import type { ToolCardData, ToolCategory } from './toolCatalog';
 import { matchesToolSearchQuery, toolSearchScore } from '../../services/toolSearch';
@@ -257,6 +258,9 @@ const rankTools = (trimmed: string, category: CategoryFilter) => {
 
 export const Dashboard: React.FC = () => {
   const { revision } = useI18n();
+  const { theme, setTheme } = useAppearance();
+  const isDark = theme === 'dark' || (theme === 'system' && typeof document !== 'undefined' && document.documentElement.classList.contains('dark'));
+  const toggleTheme = () => setTheme(isDark ? 'light' : 'dark');
   const platform = useWorkspacePlatform();
   const { available: monetizationAvailable, loading: monetizationLoading, access, freeRemaining } = useMonetization();
   const [query, setQuery] = useState(toolsHome.query);
@@ -351,7 +355,7 @@ export const Dashboard: React.FC = () => {
   return (
     <>
       <TabHeader
-        title="ImagesKart PDF"
+        title="All-in-One PDF Editor"
         leading={
           // Android's 50dp mark at the reader's default text size, and smaller
           // as that text grows: the mark is fixed artwork beside a name that
@@ -390,7 +394,8 @@ export const Dashboard: React.FC = () => {
               glance and stay one line in every app language at phone width. The
               ticks are sized in rem, unlike the tool bubbles, so they keep in
               proportion to the words at 200% text and wrap with them. */}
-          <ul role="list" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <ul role="list" className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {(["dashboard.private.c63eb6", "dashboard.safe.4f9f0d", "dashboard.no.uploads.6d155c"] as const).map(key => (
               <li key={key} className="flex items-center gap-1.5 text-[0.8125rem] font-semibold leading-[1.4] text-[var(--status-success-text)]">
                 <span
@@ -403,6 +408,11 @@ export const Dashboard: React.FC = () => {
               </li>
             ))}
           </ul>
+            <button type="button" onClick={toggleTheme} aria-label="Toggle Light or Dark mode" className="ik-theme-toggle">
+              {isDark ? <Sun size={14} aria-hidden /> : <Moon size={14} aria-hidden />}
+              <span>{isDark ? "Light" : "Dark"}</span>
+            </button>
+          </div>
           {monetizationAvailable && (
             <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0 text-xs leading-5 text-[var(--text-secondary)]">
               {/* The App Store can take seconds to answer at launch. Until it does, the count is
@@ -431,6 +441,19 @@ export const Dashboard: React.FC = () => {
           enough past the fold for the field to be worth keeping. The sticky
           element is the full-width one, so the backing colour reaches the
           window edges rather than stopping at the measure. */}
+      
+      <div className="mt-3 px-4 md:px-8">
+        <div className="mx-auto max-w-4xl">
+          <Link to="/edit-pdf" className="ik-dropzone">
+            <Upload size={20} aria-hidden className="shrink-0 text-[#0d9488] dark:text-[#2dd4bf]" />
+            <span className="text-left leading-tight">
+              <span className="block text-[0.9rem] font-semibold text-[var(--text-primary)]">Drop PDF here</span>
+              <span className="block text-[0.78rem] text-[var(--text-secondary)]">or <span className="font-semibold text-[#0d9488] dark:text-[#2dd4bf]">Browse file</span></span>
+            </span>
+          </Link>
+        </div>
+      </div>
+
       <div className="mt-3 px-4 md:sticky md:top-0 md:z-20 md:bg-[var(--surface-canvas)] md:px-8 md:pb-3 md:pt-2">
         <div className="mx-auto max-w-4xl">
           {/* 38px of visual inside a 48px target: the label takes the extra

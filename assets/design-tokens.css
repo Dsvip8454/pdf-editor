@@ -10,44 +10,44 @@
      Canvas is 50, the raised card is 25 (white), the sunken track is 100. Every
      step keeps the same warm hue so light and dark sit on one ground. */
   --paper-25: #ffffff;
-  --paper-50: #faf7f2;
-  --paper-100: #f2ede5;
-  --paper-200: #e6dfd4;
-  --paper-300: #d3c9ba;
-  --paper-400: #a89c8c;
-  --paper-500: #857a6b;
-  --paper-600: #6f665c;
-  --paper-700: #57504a;
-  --paper-800: #34302a;
-  --paper-900: #1d1a16;
-  --paper-950: #14120f;
+  --paper-50: #f8fafc;
+  --paper-100: #f1f5f9;
+  --paper-200: #e2e8f0;
+  --paper-300: #cbd5e1;
+  --paper-400: #94a3b8;
+  --paper-500: #64748b;
+  --paper-600: #475569;
+  --paper-700: #334155;
+  --paper-800: #1e293b;
+  --paper-900: #0f172a;
+  --paper-950: #070c18;
 
   /* --- Ink: the single accent, one tomato red --- */
-  --ink-25: #fef6f3;
-  --ink-50: #fbe9e3;
-  --ink-100: #f6d3c8;
-  --ink-200: #ffc2b2;
-  --ink-300: #ff8a70;
-  --ink-400: #c9402a;
-  --ink-500: #c63c24;
-  --ink-600: #c23a22;
-  --ink-700: #a93119;
-  --ink-800: #8a2814;
-  --ink-900: #3a2018;
-  --ink-950: #24120d;
+  --ink-25: #f0f9ff;
+  --ink-50: #e0f2fe;
+  --ink-100: #bae6fd;
+  --ink-200: #7dd3fc;
+  --ink-300: #38bdf8;
+  --ink-400: #0ea5e9;
+  --ink-500: #0284c7;
+  --ink-600: #0369a1;
+  --ink-700: #075985;
+  --ink-800: #0c4a6e;
+  --ink-900: #0c253c;
+  --ink-950: #081a2c;
 
   /* --- Status --- */
-  --success-50: #ecf3ea;
-  --success-100: #d7e7d3;
-  --success-200: #b6d2b0;
-  --success-300: #96be8e;
-  --success-400: #6d9a63;
-  --success-500: #4e7a46;
-  --success-600: #3f6538;
-  --success-700: #34512e;
-  --success-800: #2a3f26;
-  --success-900: #20301e;
-  --success-950: #141d13;
+  --success-50: #ecfdf5;
+  --success-100: #d1fae5;
+  --success-200: #a7f3d0;
+  --success-300: #6ee7b7;
+  --success-400: #34d399;
+  --success-500: #10b981;
+  --success-600: #059669;
+  --success-700: #047857;
+  --success-800: #065f46;
+  --success-900: #064e3b;
+  --success-950: #022c22;
 
   --caution-50: #fbf1e0;
   --caution-100: #f6e3c2;
@@ -77,37 +77,37 @@
      Contrast ratios for every pair are computed by scripts/check-token-contrast.mjs
      and written in design-system/MASTER.md. Text clears 4.5:1 on canvas, raised
      and sunken; --border-strong, which bounds a control, clears 3:1 on all three. */
-  --surface-canvas: #faf7f2;
+  --surface-canvas: #f4f6fb;
   --surface-raised: #ffffff;
-  --surface-sunken: #f2ede5;
-  --surface-chrome: rgba(250, 247, 242, 0.94);
+  --surface-sunken: #eef2f7;
+  --surface-chrome: rgba(244, 246, 251, 0.94);
   --surface-scrim: rgba(29, 26, 22, 0.42);
   /* The hairline separates and only has to be seen; the strong edge bounds a
      control and so owes 3:1 against every surface it can be drawn on. */
-  --border-hairline: #e6dfd4;
-  --border-strong: #857a6b;
-  --text-primary: #1d1a16;
-  --text-body: #34302a;
-  --text-secondary: #57504a;
-  --text-tertiary: #6f665c;
+  --border-hairline: #e2e8f0;
+  --border-strong: #64748b;
+  --text-primary: #0f172a;
+  --text-body: #1e293b;
+  --text-secondary: #475569;
+  --text-tertiary: #64748b;
   --text-on-accent: #ffffff;
-  --accent-rest: #c23a22;
-  --accent-hover: #a5301b;
-  --accent-quiet: #fbe9e3;
-  --accent-on-quiet: #8a2814;
+  --accent-rest: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-quiet: #eef2ff;
+  --accent-on-quiet: #3730a3;
   /* As text the fill colour is one step too light on the sunken surface, so
      accent-coloured labels use the darker step. */
-  --accent-text: #a93119;
-  --focus-ring: #1d1a16;
-  --status-success-text: #2f6a35;
-  --status-success-quiet: #e9f1e4;
+  --accent-text: #4f46e5;
+  --focus-ring: #4f46e5;
+  --status-success-text: #0d9488;
+  --status-success-quiet: #ccfbf1;
   --status-caution-text: #845600;
   --status-caution-quiet: #f8eed6;
   --status-danger-text: #a3301c;
   --status-danger-quiet: #fae6df;
   /* A slot is a value in a sentence that opens an editor. */
   --slot-tint: var(--accent-quiet);
-  --chef-tab-rest: #6f665c;
+  --chef-tab-rest: #64748b;
 
   /* --- Typography --- */
   /* `-apple-system` and `system-ui` are deliberately absent, and the CJK faces deliberately named.
@@ -123,7 +123,7 @@
   /* Titles and the tool sentence only. A system serif, chosen per script below,
      so nothing is downloaded. Everything else follows the interface font the
      person picks in Settings. */
-  --font-display: "Iowan Old Style", Charter, "Noto Serif", Georgia, serif;
+  --font-display: 'Inter', 'Manrope Variable', 'Manrope', system-ui, -apple-system, sans-serif;
   --font-display-weight: 600;
 
   /* The Android app's six fixed UI sizes are the size authority for the whole
@@ -226,31 +226,31 @@
 }
 
 .dark {
-  --surface-canvas: #14120f;
-  --surface-raised: #1c1915;
-  --surface-sunken: #24201b;
-  --surface-chrome: rgba(20, 18, 15, 0.94);
+  --surface-canvas: #0b0f19;
+  --surface-raised: #111827;
+  --surface-sunken: #1e293b;
+  --surface-chrome: rgba(11, 15, 25, 0.94);
   --surface-scrim: rgba(0, 0, 0, 0.6);
-  --border-hairline: #332d25;
-  --border-strong: #857a6a;
-  --text-primary: #f4eee4;
-  --text-body: #e2dacd;
-  --text-secondary: #bfb4a5;
-  --text-tertiary: #9e9385;
+  --border-hairline: #1f2937;
+  --border-strong: #64748b;
+  --text-primary: #f9fafb;
+  --text-body: #e5e7eb;
+  --text-secondary: #94a3b8;
+  --text-tertiary: #64748b;
   --text-on-accent: #ffffff;
-  --accent-rest: #c9402a;
-  --accent-hover: #b5361f;
-  --accent-quiet: #3a2018;
-  --accent-on-quiet: #ffc2b2;
-  --accent-text: #ff8a70;
-  --focus-ring: #f4eee4;
-  --status-success-text: #93cf8e;
-  --status-success-quiet: rgba(147, 207, 142, 0.14);
+  --accent-rest: #6366f1;
+  --accent-hover: #4f46e5;
+  --accent-quiet: rgba(99, 102, 241, 0.16);
+  --accent-on-quiet: #a5b4fc;
+  --accent-text: #818cf8;
+  --focus-ring: #818cf8;
+  --status-success-text: #2dd4bf;
+  --status-success-quiet: rgba(20, 184, 166, 0.16);
   --status-caution-text: #e7bb65;
   --status-caution-quiet: rgba(231, 187, 101, 0.14);
   --status-danger-text: #ff9f88;
   --status-danger-quiet: rgba(255, 159, 136, 0.14);
-  --chef-tab-rest: #9e9385;
+  --chef-tab-rest: #94a3b8;
 
   --elevation-raised: none;
   --elevation-chip: 0 1px 2px rgba(0, 0, 0, 0.5);
@@ -278,18 +278,18 @@ html[data-text-scale='larger'] { --text-scale: 1.3; }
 /* The title serif, chosen by script. Arabic and Hindi have no dependable serif
    on phones, so they keep the interface font (at the display weight). */
 :root:lang(ja) {
-  --font-display: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", serif;
+  --font-display: 'Inter', 'Manrope Variable', 'Manrope', system-ui, -apple-system, sans-serif;
 }
 :root:lang(zh-Hans) {
-  --font-display: "Songti SC", "Noto Serif CJK SC", serif;
+  --font-display: 'Inter', 'Manrope Variable', 'Manrope', system-ui, -apple-system, sans-serif;
 }
 :root:lang(zh-Hant) {
-  --font-display: "Songti TC", "Noto Serif CJK TC", serif;
+  --font-display: 'Inter', 'Manrope Variable', 'Manrope', system-ui, -apple-system, sans-serif;
 }
 :root:lang(ko) {
-  --font-display: "AppleMyungjo", "Noto Serif CJK KR", serif;
+  --font-display: 'Inter', 'Manrope Variable', 'Manrope', system-ui, -apple-system, sans-serif;
 }
 :root:lang(ar),
 :root:lang(hi) {
-  --font-display: var(--font-ui);
+  --font-display: 'Inter', 'Manrope Variable', 'Manrope', system-ui, -apple-system, sans-serif;
 }

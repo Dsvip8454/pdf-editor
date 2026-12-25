@@ -101,6 +101,7 @@ import { PdfFindReplace } from './PdfFindReplace';
 import { PdfParagraphInspector } from './PdfParagraphInspector';
 import { PdfParagraphField } from './PdfParagraphField';
 import { PdfElementDock } from './PdfElementDock';
+import { FoxitRibbon, type QuickPresetKind } from './FoxitRibbon';
 import { deliverBlob } from '../../services/pdfShared';
 import { useToolScreen } from '../../hooks/useToolScreen';
 import { normalizeImageFileWithSize } from '../../services/imageBrowser';
@@ -4660,6 +4661,99 @@ export const EditPDF: React.FC = () => {
     </div>
   );
 
+  const addQuickPreset = (preset: QuickPresetKind) => {
+    const centre = visiblePageCentre();
+    const cx = centre ? centre.x : 0.45;
+    const cy = centre ? centre.y : 0.35;
+    let newEl: EditorElement;
+    if (preset === 'highlight') {
+      newEl = {
+        id: uuidv4(), type: 'rectangle', pageIndex: targetPageIndex,
+        x: Math.min(0.7, Math.max(0.05, cx - 0.14)), y: Math.min(0.9, Math.max(0.05, cy - 0.02)),
+        width: 0.28, height: 0.038, content: '', color: '#eab308', fillColor: '#fef08a', strokeWidth: 1,
+      };
+    } else if (preset === 'whiteout') {
+      newEl = {
+        id: uuidv4(), type: 'rectangle', pageIndex: targetPageIndex,
+        x: Math.min(0.7, Math.max(0.05, cx - 0.12)), y: Math.min(0.9, Math.max(0.05, cy - 0.03)),
+        width: 0.24, height: 0.06, content: '', color: '#ffffff', fillColor: '#ffffff', strokeWidth: 1,
+      };
+    } else if (preset === 'redact') {
+      newEl = {
+        id: uuidv4(), type: 'rectangle', pageIndex: targetPageIndex,
+        x: Math.min(0.7, Math.max(0.05, cx - 0.12)), y: Math.min(0.9, Math.max(0.05, cy - 0.03)),
+        width: 0.24, height: 0.06, content: '', color: '#000000', fillColor: '#000000', strokeWidth: 1,
+      };
+    } else if (preset === 'note') {
+      newEl = {
+        id: uuidv4(), type: 'text', pageIndex: targetPageIndex,
+        x: Math.min(0.68, Math.max(0.05, cx - 0.14)), y: Math.min(0.88, Math.max(0.05, cy - 0.04)),
+        width: 0.28, height: 0.08, content: '[Note] ', fontSize: 13, color: '#b45309', fontFamily: 'Helvetica', fontWeight: 700,
+      };
+    } else if (preset.startsWith('stamp-')) {
+      const stampMap: Record<string, { label: string; color: string }> = {
+        'stamp-approved': { label: 'APPROVED', color: '#15803d' },
+        'stamp-paid': { label: 'PAID', color: '#11665a' },
+        'stamp-confidential': { label: 'CONFIDENTIAL', color: '#b91c1c' },
+        'stamp-draft': { label: 'DRAFT', color: '#64748b' },
+      };
+      const st = stampMap[preset] ?? { label: 'APPROVED', color: '#15803d' };
+      newEl = {
+        id: uuidv4(), type: 'text', pageIndex: targetPageIndex,
+        x: Math.min(0.66, Math.max(0.05, cx - 0.14)), y: Math.min(0.88, Math.max(0.05, cy - 0.04)),
+        width: 0.30, height: 0.08, content: st.label, fontSize: 22, color: st.color, fontFamily: 'Helvetica', fontWeight: 700, rotation: -12,
+      };
+    } else {
+      const kind = preset.replace('shape-', '') as 'rectangle' | 'ellipse' | 'line' | 'arrow';
+      newEl = {
+        id: uuidv4(), type: kind, pageIndex: targetPageIndex,
+        x: Math.min(0.74, Math.max(0.05, cx - 0.12)), y: Math.min(0.84, Math.max(0.05, cy - 0.07)),
+        width: 0.24, height: kind === 'line' || kind === 'arrow' ? 0.10 : 0.14,
+        content: '', color: '#11665a', fillColor: 'transparent', strokeWidth: 2,
+      };
+    }
+    commitElements((current) => [...current, newEl]);
+    setSelectedId(newEl.id);
+    revealElementRef.current = newEl.id;
+    setInsertMode(null);
+    announce(elementAdded(newEl.type, newEl.pageIndex + 1));
+  };
+
+  const getCurrentPagePlainText = () => {
+    const cached = readCachedPageText(targetPageIndex);
+    if (cached?.blocks?.length) {
+      return cached.blocks.map((b) => blockEdits[b.id]?.text ?? b.text).join('\n');
+    }
+    return Array.from(document.querySelectorAll('[data-testid="pdf-text-block"]'))
+      .map((el) => el.textContent ?? '')
+      .join('\n');
+  };
+
+  const foxitRibbon = (
+    <FoxitRibbon
+      canUndo={undoStack.current.length > 0}
+      canRedo={redoStack.current.length > 0}
+      canSave={hasUnsavedEdits}
+      isProcessing={status.isProcessing}
+      findOpen={findOpen}
+      zoom={zoom}
+      pageNumber={targetPageIndex + 1}
+      pageCount={pageCount || 1}
+      fileName={file.name}
+      onUndo={undo}
+      onRedo={redo}
+      onToggleFind={toggleFind}
+      onAddText={() => addText()}
+      onAddImage={() => { setInsertMode(null); imageInputRef.current?.click(); }}
+      onQuickPreset={addQuickPreset}
+      onZoomIn={zoomIn}
+      onZoomOut={zoomOut}
+      onResetZoom={resetZoom}
+      onSave={saveFromButton}
+      getPageText={getCurrentPagePlainText}
+    />
+  );
+
   return (
     <ToolScreen
       running={status.isProcessing}
@@ -4676,7 +4770,7 @@ export const EditPDF: React.FC = () => {
           <span>{t('tool.chooseAnotherFile')}</span>
         </button>
       )}
-      body={desktopEditor}
+      body={<div className="flex min-w-0 flex-col gap-2.5">{foxitRibbon}{desktopEditor}</div>}
       extra={<>{discardSheet}{announcer}</>}
     />
   );

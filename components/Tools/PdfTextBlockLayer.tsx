@@ -1,9 +1,5 @@
 const _HAS_DEV = /[\u0900-\u097f]/;
-const _devCssFor = (f?: { klass?: string; cssWeight?: string; cssFamily?: string; mode?: string }) => {
-  const fb = _devFontFor(f);
-  const fam = f?.cssFamily ?? '';
-  return (f?.mode === 'embedded' || fam.includes('Embedded')) ? `${fam}, ${fb}` : fb;
-};
+const _devCssFor = (f?: { klass?: string; cssWeight?: string; cssFamily?: string; mode?: string }) => _devFontFor(f);
 const _devFontFor = (f?: { klass?: string; cssWeight?: string }) => {
   const bold = Number(f?.cssWeight) >= 600;
   if (f?.klass === 'serif') {
@@ -12,8 +8,8 @@ const _devFontFor = (f?: { klass?: string; cssWeight?: string }) => {
       : '"ImagesKart Martel Regular", "Noto Serif Devanagari", "Nirmala UI", serif';
   }
   return bold
-    ? '"ImagesKart Mukta Bold", "ImagesKart Mukta Regular", "Noto Sans Devanagari", "Nirmala UI", sans-serif'
-    : '"ImagesKart Mukta Regular", "Noto Sans Devanagari", "Nirmala UI", sans-serif';
+    ? '"Noto Sans Devanagari", "ImagesKart Mukta Bold", "Nirmala UI", sans-serif'
+    : '"Noto Sans Devanagari", "ImagesKart Mukta Regular", "Nirmala UI", sans-serif';
 };
 import { t } from '../../services/i18n/core.ts';
 import { useI18n } from '../../services/i18n/react';

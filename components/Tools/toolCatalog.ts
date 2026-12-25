@@ -305,10 +305,9 @@ export const tools: ToolCardData[] = [
     icon: ShieldCheck,
     iconAsset: '/pdf-edit/tool-icons/tool_icon_verify_signatures.svg',
     category: 'Secure',
-    description: '',
+    description: 'Check digital signatures, signer & integrity',
     color: 'green',
     path: '/verify-signatures',
-    availability: 'native-only',
     keywords: [
       'verify signature', 'verify signatures', 'digital signature', 'digital signatures',
       'certificate', 'certificate verification', 'aadhaar signature', 'gst signature',

@@ -591,10 +591,7 @@ export const Dashboard: React.FC = () => {
                   <ToolRow
                     tool={tool}
                     eager={index < 5}
-                    availableOnDevice={
-                      tool.path !== '/verify-signatures'
-                      || platform.pdfReader?.supportsSignatureVerification === true
-                    }
+                    availableOnDevice={true}
                   />
                 </li>
               ))}

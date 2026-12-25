@@ -2,7 +2,7 @@ import { t } from '../../services/i18n/core.ts';
 import { useI18n } from '../../services/i18n/react';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Database, Lock, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useAppearance } from '../../hooks/useAppearance';
 import { categoryOrder, tools } from './toolCatalog';
 import type { ToolCardData, ToolCategory } from './toolCatalog';
@@ -411,6 +411,17 @@ export const Dashboard: React.FC = () => {
                       {idx === 0 && <ArrowRight size={15} aria-hidden />}
                     </Link>
                   ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 pt-1 text-[0.82rem] font-medium text-[var(--text-secondary)]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Database size={14} aria-hidden className="text-[var(--accent-rest)]" />
+                  <span>No data store</span>
+                </span>
+                <span aria-hidden className="opacity-40">•</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Lock size={14} aria-hidden className="text-[var(--accent-rest)]" />
+                  <span>100% safe and secure</span>
+                </span>
               </div>
             </div>
 

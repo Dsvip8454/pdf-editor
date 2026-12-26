@@ -1,6 +1,8 @@
 import type { Catalog } from '../core';
 
 export default {
+  "editor.hand": "Hand",
+  "editor.autoScroll": "AutoScroll",
   "preview-progress.opening": "Otwieranie pliku PDF",
   "preview-progress.preparing": "Przygotowujemy Twoje strony",
   "preview-progress.count": "Gotowe podglądy: {completed} z {total}",

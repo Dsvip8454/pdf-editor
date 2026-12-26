@@ -1,4 +1,6 @@
 export default {
+  "editor.hand": "Hand",
+  "editor.autoScroll": "AutoScroll",
   "editor.flowAcross": "Link position from the left",
   "editor.flowDown": "Link position from the top",
   "editor.flowPage": "Continues on page {v0}",

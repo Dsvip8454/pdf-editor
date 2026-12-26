@@ -69,7 +69,7 @@ export const PdfFindReplace: React.FC<Props> = ({
     if (showReplace) replacementRef.current?.focus();
   }, [showReplace]);
 
-  const fieldClass = 'h-11 min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-canvas)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-rest)]';
+  const fieldClass = 'ik-find-field h-11 min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-rest)]';
   const iconClass = 'chef-pressable chef-target grid shrink-0 place-items-center rounded-[var(--radius-control)] text-[var(--text-secondary)] disabled:opacity-55';
   const stepButtons = (
     <>

@@ -1,3 +1,5 @@
+import { deliveredCurrentCopy } from './objectSave';
+import { bindNavigation, type NavigationMode } from './editorNavigation';
 import { IKTextMode } from './FoxitRibbon';
 import './ik-text-frame.css';
 import { IKObjects } from './IKObjects';
@@ -1517,6 +1519,11 @@ export const EditPDF: React.FC = () => {
   const [ikInput, setIKInput] = useState<File|null>(null);
   const [ikDirty,setIKDirty]=useState(false);
   const switching=useRef(false);
+  const objectSessionId = useRef(0);
+  useLayoutEffect(() => {
+    objectSessionId.current++;
+    return () => { objectSessionId.current++; };
+  }, [ikPanel]);
   const restoreIK=useRef<{x:number,y:number}|null>(null);
   const [ikBusy,setIKBusy]=useState(false);
   React.useLayoutEffect(()=>{
@@ -1669,6 +1676,30 @@ export const EditPDF: React.FC = () => {
   // whole lines and readable text there: 11 pt body text on A4 needs 165% to reach 10 px.
   // Not yet on iPhone and iPad: the caret moves to the field a frame after the tap, and iOS may not
   // raise the keyboard for focus given outside the tap itself. Untested there, so it waits.
+  const [navigation, setNavigation] = useState<NavigationMode>('off');
+  const changeNavigation = (next: NavigationMode) => {
+    if (next !== 'off') {
+      if (ikPanel || editObjectsOpen || switching.current || status.isProcessing) return;
+      setIKTextRequested(false);
+      setActiveBlockId(null);
+      setInsertMode(null);
+      setSelectedId(null);
+    }
+    setNavigation(next);
+  };
+  useLayoutEffect(() => {
+    setNavigation('off');
+  }, [file?.file, targetPageIndex, isImmersiveEditor]);
+  useLayoutEffect(() => {
+    if (navigation === 'off') return;
+    const view = pdfZoomViewportRef.current;
+    const stop = () => setNavigation('off');
+    if (!view || ikPanel || ikBusy || editObjectsOpen || insertMode || activeBlockId || selectedId || status.isProcessing) {
+      stop();
+      return;
+    }
+    return bindNavigation(view, navigation, stop);
+  }, [navigation, ikPanel, ikBusy, editObjectsOpen, insertMode, activeBlockId, selectedId, status.isProcessing]);
   const dockEditing = isImmersiveEditor && coarsePointer && !APPLE_TOUCH;
   const selectedTextId = selectedElement?.type === 'text' ? selectedElement.id : null;
   const captureFocusAnchor = useKeyboardSafeFocus(
@@ -1964,6 +1995,7 @@ export const EditPDF: React.FC = () => {
   }, [activeBlockId, goToPage, insertMode, isImmersiveEditor, pageCount, selectedId, targetPageIndex, zoom]);
 
   const handleFilesSelected = async (files: File[], working?:{doc:any,page:number}) => {
+    setIKTextRequested(false);
     if(working)setGroupingVersion(v=>v+1);
     setIkPanel(false);
     if (files.length === 0) return;
@@ -2843,6 +2875,7 @@ export const EditPDF: React.FC = () => {
   useEffect(() => {
     if (!file) return undefined;
     const handleHistoryShortcut = (event: KeyboardEvent) => {
+      if (ikPanel || switching.current) return;
       if (!(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
       const redoing = key === 'y' || (key === 'z' && event.shiftKey);
@@ -2858,16 +2891,18 @@ export const EditPDF: React.FC = () => {
     };
     document.addEventListener('keydown', handleHistoryShortcut, true);
     return () => document.removeEventListener('keydown', handleHistoryShortcut, true);
-  }, [file]);
+  }, [file, ikPanel]);
 
   useEffect(() => {
     if (!file) return undefined;
     const handleFindShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
+      if (key === 'f' && (ikPanel || switching.current)) return;
       if (key === 'f') {
         event.preventDefault();
         setFindOpen(true);
+        setNavigation('off');
         return;
       }
       // Otherwise the browser offers to save the web page, which is never what was meant here.
@@ -2878,7 +2913,7 @@ export const EditPDF: React.FC = () => {
     };
     document.addEventListener('keydown', handleFindShortcut, true);
     return () => document.removeEventListener('keydown', handleFindShortcut, true);
-  }, [file]);
+  }, [file, ikPanel]);
 
 
   useEffect(() => {
@@ -3911,15 +3946,35 @@ export const EditPDF: React.FC = () => {
     })();
   }, [activePlan, buildParagraphSaveEdits, file?.file, pdfDoc, unsafeRewritePages]);
 
-  const handleSave = async (capture?:(data:Uint8Array)=>void) => {
-    if(ikPanel && !capture){
-      const state=readObjects();
-      if(!state || !file || status.isProcessing)return;
-      const blob=state.bytes?new Blob([state.bytes],{type:'application/pdf'}):ikInput ?? file.file;
-      const result=await deliverBlob(blob,toolOutputName('edit',file.name,'pdf'),'application/pdf',{screen});
-      savedEverything.current=result.status!=='preview';
+  const saveObjectCopy = async () => {
+    const state = readObjects();
+    if (!state || !file || status.isProcessing || switching.current || saveInProgress.current) return false;
+    const generation = documentGeneration.current;
+    const session = objectSessionId.current;
+    saveInProgress.current = true;
+    savedEverything.current = false;
+    try {
+      const blob = state.bytes
+        ? new Blob([new Uint8Array(state.bytes)], { type: 'application/pdf' })
+        : ikInput ?? file.file;
+      const result = await deliverBlob(blob, toolOutputName('edit', file.name, 'pdf'), 'application/pdf', { screen });
+      savedEverything.current = session === objectSessionId.current && deliveredCurrentCopy(
+        result.status, generation, documentGeneration.current, state.bytes, readObjects(),
+      );
       return savedEverything.current;
+    } catch {
+      if (generation === documentGeneration.current) {
+        setStatus({ isProcessing: false, progress: 0, message: '',
+          error: t('edit-pdf.unable.to.save.the.edited.pdf.your.5e2dde') });
+      }
+      return false;
+    } finally {
+      saveInProgress.current = false;
     }
+  };
+
+  const handleSave = async (capture?:(data:Uint8Array)=>void) => {
+    if (ikPanel && !capture) return saveObjectCopy();
     if (!file || saveInProgress.current) return;
     saveInProgress.current = true;
     const generation = documentGeneration.current;
@@ -4990,6 +5045,7 @@ export const EditPDF: React.FC = () => {
 
   const ikTextActive = !ikPanel && !editObjectsOpen && !insertMode && !selectedId && (ikTextRequested || !!activeBlockId);
   const startIKObjects=async()=>{
+    setNavigation('off');
     if(ikPanel||switching.current||status.isProcessing||!file)return;
     if(editObjectsOpen){toggleEditObjects();return}
     switching.current=true;
@@ -5005,7 +5061,7 @@ export const EditPDF: React.FC = () => {
       let input=file.file;
       if(elementsRef.current.length || Object.keys(blockEditsRef.current).length ||
          JSON.stringify(formValues)!==JSON.stringify(buildInitialFormValues(formFields))){
-        if(!await handleSave(data=>{ input=new File([data],file.name,{type:'application/pdf'}) }))return;
+        if(!await handleSave(data=>{ input=new File([new Uint8Array(data)],file.name,{type:'application/pdf'}) }))return;
         if(before!==serializeEditorState(elementsRef.current,formValues,blockEditsRef.current))return;
       }
       const iframe=document.querySelector<HTMLIFrameElement>('[data-ik-objects] iframe');
@@ -5022,6 +5078,7 @@ export const EditPDF: React.FC = () => {
       const fit=Number(sheet?.dataset.ikFit)||1;
       await win.ikShow(input,targetPageIndex,zoom,fit,stage.scrollLeft,stage.scrollTop,parseFloat(style.paddingLeft),parseFloat(style.paddingTop));
       if(generation!==documentGeneration.current || before!==serializeEditorState(elementsRef.current,formValues,blockEditsRef.current))return;
+      setFindOpen(false);
       setIKInput(input);setIKTextRequested(false);setIkPanel(true);
       }catch{
         if(generation===documentGeneration.current)setStatus({isProcessing:false,progress:0,message:'',error:'Object tools unavailable. Your edits are still here. Please retry.'});
@@ -5029,15 +5086,16 @@ export const EditPDF: React.FC = () => {
     }finally{switching.current=false}
   };
   const startIKText = async () => {
+    setNavigation('off');
     if (status.isProcessing) return;
-    if(switching.current)return;
+    if(switching.current || saveInProgress.current)return;
     if(ikPanel && file){
       const state=readObjects();
       if(!state && ikDirty)return;
       if(state?.bytes){
         const frame=document.querySelector<HTMLIFrameElement>('[data-ik-objects] iframe');
         const generation=documentGeneration.current;
-        const next=new File([state.bytes],file.name,{type:'application/pdf'});
+        const next=new File([new Uint8Array(state.bytes)],file.name,{type:'application/pdf'});
         switching.current=true;
         try{
           const doc=await loadEditablePDFDocument(next);
@@ -5065,10 +5123,13 @@ export const EditPDF: React.FC = () => {
   };
   const foxitRibbon = (
     <FoxitRibbon
-      canUndo={undoStack.current.length > 0}
-      canRedo={redoStack.current.length > 0}
+      navigation={navigation}
+      onNavigation={changeNavigation}
+      objectSession={ikPanel || ikBusy}
+      canUndo={!ikPanel && !ikBusy && undoStack.current.length > 0}
+      canRedo={!ikPanel && !ikBusy && redoStack.current.length > 0}
       canSave={hasUnsavedEdits}
-      isProcessing={status.isProcessing}
+      isProcessing={status.isProcessing || ikBusy}
       findOpen={findOpen}
       editObjectsOpen={editObjectsOpen || ikPanel}
       onToggleEditObjects={startIKObjects}
@@ -5080,9 +5141,9 @@ export const EditPDF: React.FC = () => {
       onCloseFile={closeEditor}
       onUndo={undo}
       onRedo={redo}
-      onToggleFind={toggleFind}
+      onToggleFind={() => { setNavigation('off'); toggleFind(); }}
       onAddText={() => addText()}
-      onAddImage={() => { setInsertMode(null); imageInputRef.current?.click(); }}
+      onAddImage={() => { setNavigation('off'); setInsertMode(null); imageInputRef.current?.click(); }}
       onQuickPreset={addQuickPreset}
       onZoomIn={zoomIn}
       onZoomOut={zoomOut}
@@ -5110,7 +5171,7 @@ export const EditPDF: React.FC = () => {
           <span>{t('tool.chooseAnotherFile')}</span>
         </button>
       )}
-      body={<div className="flex min-w-0 flex-col gap-1"><IKTextMode.Provider value={{active:ikTextActive, disabled:status.isProcessing, start:startIKText}}>{foxitRibbon}</IKTextMode.Provider>{editObjectsPanel}{desktopEditor}</div>}
+      body={<div className="flex min-w-0 flex-col gap-1"><IKTextMode.Provider value={{active:ikTextActive, disabled:status.isProcessing || ikBusy, start:startIKText}}>{foxitRibbon}</IKTextMode.Provider>{editObjectsPanel}{desktopEditor}</div>}
       extra={<>{discardSheet}{announcer}</>}
     />
   );

@@ -1,10 +1,12 @@
+import { t } from '../../services/i18n/core.ts';
+import type { NavigationMode } from './editorNavigation';
 import { FoxitFileBackstage } from './FoxitFileBackstage';
 import { createContext as createIKContext } from 'react';
 export const IKTextMode = createIKContext<{active:boolean; disabled:boolean; start:()=>void} | null>(null);
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, BookOpen, Camera, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Circle, Crop, Eraser, Eye,
+  Hand, ArrowDown, ArrowRight, BookOpen, Camera, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Circle, Crop, Eraser, Eye,
   FileImage, FilePlus, FileSpreadsheet, FileText, Files, Hash, HelpCircle,
   Highlighter, ImagePlus, Layers, Lock, Minus, PenTool, Redo2, RotateCcw,
   RotateCw, Ruler, Save, Scissors, Search, Share2, ShieldCheck, Sparkles,
@@ -48,6 +50,9 @@ type RibbonTab =
   | 'share';
 
 interface FoxitRibbonProps {
+  objectSession: boolean;
+  navigation: NavigationMode;
+  onNavigation: (mode: NavigationMode) => void;
   canUndo: boolean;
   canRedo: boolean;
   canSave: boolean;
@@ -100,6 +105,7 @@ const RibbonButton: React.FC<{
     type="button"
     onClick={onClick}
     disabled={disabled}
+    aria-pressed={active}
     title={title ?? label}
     className={`chef-pressable flex min-w-[60px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold leading-tight transition-colors disabled:opacity-45 ${
       primary
@@ -226,7 +232,7 @@ const AddShapeMenu: React.FC<{ onPick: (preset: QuickPresetKind) => void }> = ({
 };
 
 export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
-  file, onCloseFile, canUndo,
+  objectSession, navigation, onNavigation, file, onCloseFile, canUndo,
   canRedo,
   canSave,
   isProcessing,
@@ -345,7 +351,7 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
       className="w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-raised)] shadow-sm"
     >
       {/* Tab Strip */}
-      <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-[var(--border-hairline)] px-2 pt-1.5">
+      <div data-ik-tabs="" className="flex items-center justify-between gap-2 overflow-x-auto border-b border-[var(--border-hairline)] px-2 pt-1.5">
         <div role="tablist" aria-label="PDF Editor Ribbon Tabs" className="flex items-center gap-0.5">
                     <button
             type="button"
@@ -414,17 +420,24 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
 
       {/* Action Bar */}
       <div className="flex items-center gap-1 overflow-x-auto px-2.5 py-2">
+        {(activeTab === 'home' || activeTab === 'view') && <>
+          <RibbonButton icon={<Hand size={17} />} label={t('editor.hand')} disabled={isProcessing || editObjectsOpen}
+            active={navigation === 'hand'} onClick={() => onNavigation(navigation === 'hand' ? 'off' : 'hand')} />
+          <RibbonButton icon={<ArrowDown size={17} />} label={t('editor.autoScroll')} disabled={isProcessing || editObjectsOpen}
+            active={navigation === 'auto'} onClick={() => onNavigation(navigation === 'auto' ? 'off' : 'auto')} />
+          <Divider />
+        </>}
         {activeTab === 'home' && (
           <>
             <RibbonButton icon={<Undo2 size={17} />} label="Undo" onClick={onUndo} disabled={!canUndo} />
             <RibbonButton icon={<Redo2 size={17} />} label="Redo" onClick={onRedo} disabled={!canRedo} />
             <Divider />
-            <RibbonButton icon={<Type size={17} />} label="Add Text" onClick={onAddText} />
-            <RibbonButton icon={<ImagePlus size={17} />} label="Add Image" onClick={onAddImage} />
-            <RibbonButton icon={<Highlighter size={17} />} label="Highlight" onClick={() => onQuickPreset('highlight')} />
-            <RibbonButton icon={<Eraser size={17} />} label="Whiteout" onClick={() => onQuickPreset('whiteout')} />
+            <RibbonButton icon={<Type size={17} />} label="Add Text" disabled={objectSession} onClick={onAddText} />
+            <RibbonButton icon={<ImagePlus size={17} />} label="Add Image" disabled={objectSession} onClick={onAddImage} />
+            <RibbonButton icon={<Highlighter size={17} />} label="Highlight" disabled={objectSession} onClick={() => onQuickPreset('highlight')} />
+            <RibbonButton icon={<Eraser size={17} />} label="Whiteout" disabled={objectSession} onClick={() => onQuickPreset('whiteout')} />
             <Divider />
-            <RibbonButton icon={<Search size={17} />} label="Find/Replace" onClick={onToggleFind} active={findOpen} />
+            <RibbonButton icon={<Search size={17} />} label="Find/Replace" disabled={objectSession} onClick={onToggleFind} active={findOpen} />
             <RibbonButton icon={<Camera size={17} />} label="SnapShot" onClick={handleSnapshot} />
             <Divider />
             <RibbonLink to="/sign" icon={<PenTool size={17} />} label="Fill & Sign" />
@@ -453,8 +466,8 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
 
         {activeTab === 'edit' && (
           <>
-            <RibbonButton icon={<Type size={17} />} label="Add Text" onClick={onAddText} />
-            <RibbonButton icon={<ImagePlus size={17} />} label="Add Image" onClick={onAddImage} />
+            <RibbonButton icon={<Type size={17} />} label="Add Text" disabled={objectSession} onClick={onAddText} />
+            <RibbonButton icon={<ImagePlus size={17} />} label="Add Image" disabled={objectSession} onClick={onAddImage} />
             <IKTextMode.Consumer>{mode => mode && (
                <RibbonButton icon={<span style={{display:'inline-flex',border:'1px dashed currentColor',padding:1}}><Type size={15}/></span>}
                  label="Edit Text" title="Edit an existing PDF paragraph using its original font when available"
@@ -462,9 +475,9 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
              )}</IKTextMode.Consumer>
              <RibbonButton icon={<Layers size={17} />} label="Edit Objects" onClick={onToggleEditObjects} active={editObjectsOpen} title="Select, move, or remove existing PDF images" />
             <Divider />
-            <AddShapeMenu onPick={onQuickPreset} />
+            {!objectSession && <AddShapeMenu onPick={onQuickPreset} />}
             <Divider />
-            <RibbonButton icon={<Search size={17} />} label="Search & Replace" onClick={onToggleFind} active={findOpen} />
+            <RibbonButton icon={<Search size={17} />} label="Search & Replace" disabled={objectSession} onClick={onToggleFind} active={findOpen} />
             <RibbonLink to="/metadata" icon={<FileText size={17} />} label="Metadata" />
             <RibbonLink to="/repair" icon={<Wrench size={17} />} label="Repair PDF" />
           </>
@@ -490,15 +503,15 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
 
         {activeTab === 'comment' && (
           <>
-            <RibbonButton icon={<Highlighter size={17} />} label="Highlight" onClick={() => onQuickPreset('highlight')} />
-            <RibbonButton icon={<StickyNote size={17} />} label="Sticky Note" onClick={() => onQuickPreset('note')} />
-            <RibbonButton icon={<ArrowRight size={17} />} label="Arrow" onClick={() => onQuickPreset('shape-arrow')} />
-            <RibbonButton icon={<Square size={17} />} label="Box" onClick={() => onQuickPreset('shape-rectangle')} />
+            <RibbonButton icon={<Highlighter size={17} />} label="Highlight" disabled={objectSession} onClick={() => onQuickPreset('highlight')} />
+            <RibbonButton icon={<StickyNote size={17} />} label="Sticky Note" disabled={objectSession} onClick={() => onQuickPreset('note')} />
+            <RibbonButton icon={<ArrowRight size={17} />} label="Arrow" disabled={objectSession} onClick={() => onQuickPreset('shape-arrow')} />
+            <RibbonButton icon={<Square size={17} />} label="Box" disabled={objectSession} onClick={() => onQuickPreset('shape-rectangle')} />
             <Divider />
-            <RibbonButton icon={<Stamp size={17} />} label="APPROVED" onClick={() => onQuickPreset('stamp-approved')} />
-            <RibbonButton icon={<Stamp size={17} />} label="PAID" onClick={() => onQuickPreset('stamp-paid')} />
-            <RibbonButton icon={<Stamp size={17} />} label="CONFIDENTIAL" onClick={() => onQuickPreset('stamp-confidential')} />
-            <RibbonButton icon={<Stamp size={17} />} label="DRAFT" onClick={() => onQuickPreset('stamp-draft')} />
+            <RibbonButton icon={<Stamp size={17} />} label="APPROVED" disabled={objectSession} onClick={() => onQuickPreset('stamp-approved')} />
+            <RibbonButton icon={<Stamp size={17} />} label="PAID" disabled={objectSession} onClick={() => onQuickPreset('stamp-paid')} />
+            <RibbonButton icon={<Stamp size={17} />} label="CONFIDENTIAL" disabled={objectSession} onClick={() => onQuickPreset('stamp-confidential')} />
+            <RibbonButton icon={<Stamp size={17} />} label="DRAFT" disabled={objectSession} onClick={() => onQuickPreset('stamp-draft')} />
             <Divider />
             <RibbonLink to="/remove-annotations" icon={<Trash2 size={17} />} label="Clear Notes" />
           </>
@@ -540,8 +553,8 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
 
         {activeTab === 'protect' && (
           <>
-            <RibbonButton icon={<Eraser size={17} />} label="Whiteout" onClick={() => onQuickPreset('whiteout')} />
-            <RibbonButton icon={<Square size={17} />} label="Redact Box" onClick={() => onQuickPreset('redact')} />
+            <RibbonButton icon={<Eraser size={17} />} label="Whiteout" disabled={objectSession} onClick={() => onQuickPreset('whiteout')} />
+            <RibbonButton icon={<Square size={17} />} label="Redact Box" disabled={objectSession} onClick={() => onQuickPreset('redact')} />
             <Divider />
             <RibbonLink to="/protect" icon={<Lock size={17} />} label="Protect PDF" />
             <RibbonLink to="/unlock" icon={<Unlock size={17} />} label="Unlock PDF" />

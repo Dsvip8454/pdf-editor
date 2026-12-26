@@ -211,5 +211,7 @@ export const pendingTranslation: ReadonlySet<TranslationKey> = new Set<Translati
   'output-center.compress',
   'output-center.extractText',
   'output-center.renameNamed',
+  'editor.hand',
+  'editor.autoScroll',
   'ocrpdf.scanNotice',
 ]);

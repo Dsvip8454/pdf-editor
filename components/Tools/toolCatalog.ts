@@ -308,6 +308,7 @@ export const tools: ToolCardData[] = [
     description: 'Check digital signatures, signer & integrity',
     color: 'green',
     path: '/verify-signatures',
+    availability: 'web',
     keywords: [
       'verify signature', 'verify signatures', 'digital signature', 'digital signatures',
       'certificate', 'certificate verification', 'aadhaar signature', 'gst signature',

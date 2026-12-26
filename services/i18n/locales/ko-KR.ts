@@ -1,6 +1,8 @@
 import type { Catalog } from '../core';
 
 export default {
+  "editor.hand": "Hand",
+  "editor.autoScroll": "AutoScroll",
   "preview-progress.opening": "PDF를 여는 중",
   "preview-progress.preparing": "페이지를 준비하고 있어요",
   "preview-progress.count": "미리보기 {total}개 중 {completed}개 준비 완료",

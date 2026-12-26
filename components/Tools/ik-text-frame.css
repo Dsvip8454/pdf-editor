@@ -36,3 +36,25 @@
   pointer-events:none;
 }
 [data-ik-grip]:hover::after {background:#e5f3ff}
+
+.chef-pdf-zoom-viewport[data-navigation="hand"] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.chef-pdf-zoom-viewport[data-navigation="hand"][data-dragging] { cursor: grabbing; }
+.chef-pdf-zoom-viewport[data-navigation="hand"] * { pointer-events: none !important; }
+[data-testid="foxit-ribbon"] [data-ik-tabs] {
+  background-color: var(--surface-raised);
+  color: var(--text-primary);
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ik-find-field {
+  background-color: var(--surface-raised);
+  color: var(--text-primary);
+  -webkit-text-fill-color: currentColor;
+  caret-color: currentColor;
+}
+.ik-find-field::placeholder { color: var(--text-secondary); opacity: 1; }

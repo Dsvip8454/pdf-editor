@@ -265,9 +265,9 @@ export const RouteSEO: React.FC = () => {
   useEffect(() => {
     const origin = typeof window !== 'undefined'
       ? window.location.origin
-      : 'https://api.imageskart.net/pdf-edit/';
+      : 'https://api.imageskart.net';
     const canonicalPath = meta.canonical ?? (normalizedPath === '/' ? '/' : normalizedPath);
-    const canonicalUrl = `${origin}${canonicalPath}`;
+    const canonicalUrl = `${origin}/pdf-edit${canonicalPath}`;
 
     document.title = meta.title;
 

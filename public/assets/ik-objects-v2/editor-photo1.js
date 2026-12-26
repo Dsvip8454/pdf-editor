@@ -277,7 +277,7 @@ function edit(op,image){
  else if(op==='delete'){check(p.FPDFPage_RemoveObject(page,v.o));p.FPDFPageObj_Destroy(v.o)}
  else{
  const s=op==='grow'?1.1:op==='shrink'?1/1.1:1
- const [dx,dy]=({left:[-5,0],right:[5,0],up:[0,5],down:[0,-5]})[op]||[0,0]
+ const [dx,dy]=({left:[-5,0],right:[5,0],up:[0,-5],down:[0,5]})[op]||[0,0]
  const point=(x,y)=>{check(p.FPDF_DeviceToPage(page,0,0,w,h,0,x,y,tmp,tmp+8));return [...view(Float64Array,2)]}
  const [x,y]=point(0,0),[u,z]=point(dx*150,dy*150)
  for(const part of partsOf(v))p.FPDFPageObj_Transform(part.o,s,0,0,s,(u-x)*scale/100+(1-s)*(v.l+v.r)/2,(z-y)*scale/100+(1-s)*(v.b+v.t)/2)
@@ -493,7 +493,13 @@ try{
  $('scan').onclick=safe(()=>page&&scan())
  for(const [id,d] of [['prev',-1],['next',1]])$(id).onclick=safe(()=>{if(doc&&idx+d>=0&&idx+d<p.FPDF_GetPageCount(doc))open(bytes,idx+d)})
  for(const [id,d] of [['minus',-.25],['plus',.25]])$(id).onclick=safe(()=>{if(page){scale=Math.max(.5*fit,Math.min(4*fit,scale+d*fit));draw()}})
- $('undo').onclick=safe(()=>open(...history.pop()))
+ $('undo').onclick=safe(()=>{
+   if(!history.length)return
+   const previous=history[history.length-1]
+   open(...previous)
+   history.pop()
+   $('undo').disabled=!history.length
+ })
  $('save').onclick=()=>{
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
@@ -512,6 +518,7 @@ try{
    scale=z*fit
    main.style.padding=py+'px '+px+'px'
    history=[]
+   $('undo').disabled=true
    currentFile=null
    if(!reuse){original=data;open(data,index)}
    else if(Math.abs(prev-scale)>.0001)draw()

@@ -1118,6 +1118,7 @@ export const unlockPDF = async (file: File, password: string): Promise<Uint8Arra
 export interface EditorElement {
   id: string;
   type: 'text' | 'image' | 'rectangle' | 'ellipse' | 'line' | 'arrow';
+  shapeKind?: 'rectangle' | 'rounded-rect' | 'ellipse' | 'triangle' | 'diamond' | 'pentagon' | 'hexagon' | 'star' | 'heart' | 'line' | 'arrow' | 'double-arrow' | 'checkmark' | 'cross';
   pageIndex: number;
   x: number;
   y: number;
@@ -1874,6 +1875,102 @@ const saveAnnotations = async (
         ? hexToRgb(element.fillColor)
         : undefined;
       const borderWidth = Math.max(0.5, Math.min(16, element.strokeWidth || 2));
+
+      const sk = element.shapeKind;
+      if (sk && !['rectangle', 'ellipse', 'line', 'arrow'].includes(sk)) {
+        const rotRad = ((element.rotation || 0) * Math.PI) / 180;
+        const cosR = Math.cos(rotRad);
+        const sinR = Math.sin(rotRad);
+        const mapNorm = (nx: number, ny: number) => {
+          const dx = (nx - 0.5) * width;
+          const dy = (ny - 0.5) * height;
+          const rx = dx * cosR - dy * sinR;
+          const ry = dx * sinR + dy * cosR;
+          return visualPointToPdf(geometry, visualX + width / 2 + rx, visualY + height / 2 + ry);
+        };
+
+        if (sk === 'double-arrow') {
+          const start = visualPointToPdf(geometry, visualX, visualY);
+          const end = visualPointToPdf(geometry, visualX + width, visualY + height);
+          page.drawLine({ start, end, thickness: borderWidth, color: borderColor });
+          const angle = Math.atan2(end.y - start.y, end.x - start.x);
+          const headLength = Math.max(8, Math.min(24, Math.hypot(width, height) * 0.12));
+          [Math.PI * 0.82, -Math.PI * 0.82].forEach((offset) => {
+            page.drawLine({
+              start: end,
+              end: { x: end.x + Math.cos(angle + offset) * headLength, y: end.y + Math.sin(angle + offset) * headLength },
+              thickness: borderWidth,
+              color: borderColor,
+            });
+            page.drawLine({
+              start,
+              end: { x: start.x - Math.cos(angle + offset) * headLength, y: start.y - Math.sin(angle + offset) * headLength },
+              thickness: borderWidth,
+              color: borderColor,
+            });
+          });
+          continue;
+        }
+
+        if (sk === 'checkmark') {
+          const p1 = mapNorm(0.12, 0.55);
+          const p2 = mapNorm(0.40, 0.84);
+          const p3 = mapNorm(0.88, 0.18);
+          page.drawLine({ start: p1, end: p2, thickness: borderWidth, color: borderColor });
+          page.drawLine({ start: p2, end: p3, thickness: borderWidth, color: borderColor });
+          continue;
+        }
+
+        if (sk === 'cross') {
+          page.drawLine({ start: mapNorm(0.15, 0.15), end: mapNorm(0.85, 0.85), thickness: borderWidth, color: borderColor });
+          page.drawLine({ start: mapNorm(0.85, 0.15), end: mapNorm(0.15, 0.85), thickness: borderWidth, color: borderColor });
+          continue;
+        }
+
+        let normPts: Array<[number, number]> = [];
+        if (sk === 'triangle') {
+          normPts = [[0.5, 0.04], [0.96, 0.94], [0.04, 0.94]];
+        } else if (sk === 'diamond') {
+          normPts = [[0.5, 0.03], [0.97, 0.5], [0.5, 0.97], [0.03, 0.5]];
+        } else if (sk === 'pentagon') {
+          normPts = [[0.5, 0.03], [0.97, 0.38], [0.79, 0.95], [0.21, 0.95], [0.03, 0.38]];
+        } else if (sk === 'hexagon') {
+          normPts = [[0.25, 0.05], [0.75, 0.05], [0.97, 0.5], [0.75, 0.95], [0.25, 0.95], [0.03, 0.5]];
+        } else if (sk === 'star') {
+          normPts = [
+            [0.5, 0.03], [0.62, 0.36], [0.97, 0.36], [0.69, 0.57], [0.80, 0.94],
+            [0.5, 0.72], [0.20, 0.94], [0.31, 0.57], [0.03, 0.36], [0.38, 0.36],
+          ];
+        } else if (sk === 'rounded-rect') {
+          const r = 0.16;
+          normPts = [
+            [r, 0.02], [1 - r, 0.02], [0.98, r], [0.98, 1 - r],
+            [1 - r, 0.98], [r, 0.98], [0.02, 1 - r], [0.02, r],
+          ];
+        } else if (sk === 'heart') {
+          normPts = [
+            [0.50, 0.92], [0.26, 0.72], [0.08, 0.52], [0.05, 0.32], [0.14, 0.14],
+            [0.30, 0.08], [0.44, 0.16], [0.50, 0.28], [0.56, 0.16], [0.70, 0.08],
+            [0.86, 0.14], [0.95, 0.32], [0.92, 0.52], [0.74, 0.72],
+          ];
+        }
+
+        if (normPts.length >= 3) {
+          const pdfPts = normPts.map(([nx, ny]) => mapNorm(nx, ny));
+          const svgD = pdfPts
+            .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(2)} ${(-pt.y).toFixed(2)}`)
+            .join(' ') + ' Z';
+          page.drawSvgPath(svgD, {
+            x: 0,
+            y: 0,
+            borderColor,
+            borderWidth,
+            color: fillColor,
+            opacity: fillColor ? 0.22 : undefined,
+          });
+          continue;
+        }
+      }
 
       if (element.type === 'rectangle') {
         const rotation = -(element.rotation || 0);

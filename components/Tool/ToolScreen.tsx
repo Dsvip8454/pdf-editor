@@ -40,6 +40,7 @@ import { t } from '../../services/i18n/core.ts';
 export type ToolScreenKind = 'grid' | 'list' | 'file' | 'preview' | 'form' | 'editor';
 
 export interface ToolScreenProps {
+  hideHeader?: boolean;
   /** The page's h1. */
   title: string;
   beta?: boolean;
@@ -321,6 +322,7 @@ export const ToolLeaveGuard: React.FC<{ holdsWork?: boolean; running?: boolean; 
 };
 
 export const ToolScreen: React.FC<ToolScreenProps> = ({
+  hideHeader = false,
   title, beta, file, change, leading, homeLabel, kind, body, bodyLabelledBy, bodyLabel, side, lead, sentence, chips, notice,
   action: ownAction, onRun, runLabel, runDisabled, runDescribedBy, secondary, endControl, progress, toast, extra, className, holdsWork, heavyJob, running,
 }) => {
@@ -535,9 +537,9 @@ export const ToolScreen: React.FC<ToolScreenProps> = ({
     <ToolNoticeContext.Provider value={notice ?? null}>
     <ToolProgressShownContext.Provider value={Boolean(progress)}>
     <ActionReasonContext.Provider value={`${reasonIds.sentence}${notice ? ` ${reasonIds.notice}` : ''}`}>
-    <div ref={screenRef} className="tk-screen">
+    <div ref={screenRef} className="tk-screen" data-hide-header={hideHeader ? "" : undefined}>
     {/* The header is the page's banner, outside <main> (research r3, desktop-10). */}
-    <ToolTop title={title} tool={tool} beta={beta} file={wide ? fileBits : undefined} trailing={change} leading={leading} homeLabel={homeLabel} />
+    {!hideHeader && <ToolTop title={title} tool={tool} beta={beta} file={wide ? fileBits : undefined} trailing={change} leading={leading} homeLabel={homeLabel} />}
     <main className={`tk-tool${className ? ` ${className}` : ''}`} data-kind={kind} data-wide={wide ? '' : undefined} data-tail={tail && hasControls ? '' : undefined}>
       {!wide && file && !preview && !editor && <p className="tk-fileline">{fileBits}</p>}
       {wide && !editor && hasControls && (

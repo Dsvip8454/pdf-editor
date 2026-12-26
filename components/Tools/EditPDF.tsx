@@ -1,3 +1,6 @@
+import { IKTextMode } from './FoxitRibbon';
+import './ik-text-frame.css';
+import { IKObjects } from './IKObjects';
 import { localizeError } from '../../services/i18n/errors.ts';
 import english from '../../services/i18n/en-US.ts';
 import { t, getLocale, formatNumber } from '../../services/i18n/core.ts';
@@ -102,6 +105,7 @@ import { PdfParagraphInspector } from './PdfParagraphInspector';
 import { PdfParagraphField } from './PdfParagraphField';
 import { PdfElementDock } from './PdfElementDock';
 import { FoxitRibbon, type QuickPresetKind } from './FoxitRibbon';
+import { detectPageImages, type DetectedPdfImage } from '../../services/pdfImageObjects';
 import { deliverBlob } from '../../services/pdfShared';
 import { useToolScreen } from '../../hooks/useToolScreen';
 import { normalizeImageFileWithSize } from '../../services/imageBrowser';
@@ -594,7 +598,7 @@ const PDFPage: React.FC<{
   return (
     <div 
       ref={pageRef}
-      data-pdf-page={pageIndex}
+      data-pdf-page={pageIndex} data-ik-fit={fitScale}
       dir="ltr"
       role="group"
       className="relative mx-auto shrink-0 bg-white shadow-lg"
@@ -1183,11 +1187,63 @@ const ResizableElement: React.FC<any> = ({ element, isSelected, onSelect, onUpda
     };
   }, [editMode, containerRef, element.id, element.x, element.y, height, onBeginChange, onUpdate, width]);
 
-  const shapePreview = element.type === 'rectangle' || element.type === 'ellipse'
-    ? <div className="h-full w-full" style={{ border: `${element.strokeWidth || 2}px solid ${element.color || '#2563eb'}`, borderRadius: element.type === 'ellipse' ? '999px' : '4px', background: element.fillColor && element.fillColor !== 'transparent' ? `${element.fillColor}38` : 'transparent' }} />
-    : element.type === 'line' || element.type === 'arrow'
-      ? <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible"><line x1="2" y1="2" x2="96" y2="96" stroke={element.color || '#2563eb'} strokeWidth={Math.max(1, element.strokeWidth || 2)} vectorEffect="non-scaling-stroke" />{element.type === 'arrow' && <polygon points="96,96 78,91 91,78" fill={element.color || '#2563eb'} />}</svg>
-      : null;
+  const shapePreview = (() => {
+    const stroke = element.color || '#2563eb';
+    const sw = Math.max(1, element.strokeWidth || 2);
+    const fill = element.fillColor && element.fillColor !== 'transparent' ? `${element.fillColor}38` : 'none';
+    const sk = element.shapeKind || element.type;
+    if (element.type === 'rectangle' || element.type === 'ellipse' || element.type === 'line' || element.type === 'arrow') {
+      if (sk === 'rectangle') {
+        return <div className="h-full w-full" style={{ border: `${sw}px solid ${stroke}`, borderRadius: '2px', background: fill === 'none' ? 'transparent' : fill }} />;
+      }
+      if (sk === 'rounded-rect') {
+        return <div className="h-full w-full" style={{ border: `${sw}px solid ${stroke}`, borderRadius: '14px', background: fill === 'none' ? 'transparent' : fill }} />;
+      }
+      if (sk === 'ellipse') {
+        return <div className="h-full w-full" style={{ border: `${sw}px solid ${stroke}`, borderRadius: '999px', background: fill === 'none' ? 'transparent' : fill }} />;
+      }
+      if (sk === 'line' || sk === 'arrow' || sk === 'double-arrow') {
+        return (
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
+            <line x1="4" y1="4" x2="96" y2="96" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+            {(sk === 'arrow' || sk === 'double-arrow') && <polygon points="96,96 78,91 91,78" fill={stroke} />}
+            {sk === 'double-arrow' && <polygon points="4,4 22,9 9,22" fill={stroke} />}
+          </svg>
+        );
+      }
+      if (sk === 'checkmark') {
+        return (
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
+            <polyline points="12,55 40,84 88,18" fill="none" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+        );
+      }
+      if (sk === 'cross') {
+        return (
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
+            <line x1="15" y1="15" x2="85" y2="85" stroke={stroke} strokeWidth={sw} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <line x1="85" y1="15" x2="15" y2="85" stroke={stroke} strokeWidth={sw} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+        );
+      }
+      const polyMap: Record<string, string> = {
+        triangle: '50,4 96,94 4,94',
+        diamond: '50,3 97,50 50,97 3,50',
+        pentagon: '50,3 97,38 79,95 21,95 3,38',
+        hexagon: '25,5 75,5 97,50 75,95 25,95 3,50',
+        star: '50,3 62,36 97,36 69,57 80,94 50,72 20,94 31,57 3,36 38,36',
+        heart: '50,92 26,72 8,52 5,32 14,14 30,8 44,16 50,28 56,16 70,8 86,14 95,32 92,52 74,72',
+      };
+      if (polyMap[sk]) {
+        return (
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
+            <polygon points={polyMap[sk]} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+        );
+      }
+    }
+    return null;
+  })();
 
   const selectionClass = isSelected ? 'z-[320] ring-2 ring-ink-500' : 'ring-ink-400 hover:ring-1';
 
@@ -1457,6 +1513,40 @@ export const EditPDF: React.FC = () => {
   const [fontBlockedField, setFontBlockedField] = useState<string | null>(null);
   const [shapeKind, setShapeKind] = useState<EditorElement['type']>('rectangle');
   const [insertMode, setInsertMode] = useState<'text' | 'shape' | 'flow' | null>(null);
+  const [ikPanel, setIkPanel] = useState(false);
+  const [ikInput, setIKInput] = useState<File|null>(null);
+  const [ikDirty,setIKDirty]=useState(false);
+  const switching=useRef(false);
+  const restoreIK=useRef<{x:number,y:number}|null>(null);
+  const [ikBusy,setIKBusy]=useState(false);
+  React.useLayoutEffect(()=>{
+    const pos=restoreIK.current, v=pdfZoomViewportRef.current;
+    if(ikPanel || !pos || !v)return;
+    restoreIK.current=null;
+    const apply=()=>v.scrollTo(pos.x,pos.y);
+    apply();
+    const observer=new ResizeObserver(apply);
+    if(v.firstElementChild)observer.observe(v.firstElementChild);
+    const stop=()=>{observer.disconnect();v.removeEventListener('wheel',stop);v.removeEventListener('pointerdown',stop)};
+    v.addEventListener('wheel',stop);v.addEventListener('pointerdown',stop);
+    const timer=setTimeout(stop,1200);
+    return ()=>{clearTimeout(timer);stop()};
+  },[ikPanel]);
+  useEffect(()=>{
+    if(!ikPanel){setIKDirty(false);setIKInput(null);return}
+    const update=(ev:Event)=>setIKDirty(Boolean((ev as CustomEvent).detail));
+    window.addEventListener('ik-object-update',update);
+    return ()=>window.removeEventListener('ik-object-update',update);
+  },[ikPanel]);
+  const readObjects=()=>{
+    const frame=document.querySelector<HTMLIFrameElement>('[data-ik-objects] iframe');
+    return (frame?.contentWindow as any)?.ikCurrent?.() as {page:number,bytes:Uint8Array|null,x:number,y:number,zoom:number}|undefined;
+  };
+  const [ikTextRequested, setIKTextRequested] = useState(false);
+  const [editObjectsOpen, setEditObjectsOpen] = useState(false);
+  const [detectedImages, setDetectedImages] = useState<DetectedPdfImage[]>([]);
+  const [detectingImages, setDetectingImages] = useState(false);
+  const [detectImagesError, setDetectImagesError] = useState<string | null>(null);
   const flowSource = useRef<string | null>(null);
   useEffect(() => {
     if (insertMode !== 'flow') flowSource.current = null;
@@ -1729,7 +1819,7 @@ export const EditPDF: React.FC = () => {
     () => serializeEditorState(elements, formValues, blockEdits),
     [blockEdits, elements, formValues],
   );
-  const hasUnsavedEdits = Boolean(file) && currentSnapshot !== savedSnapshot;
+  const hasUnsavedEdits = Boolean(file) && (ikDirty || currentSnapshot !== savedSnapshot);
   // The edits are the input of the result strip's file: a later edit makes it an earlier result.
   useWorkInput(currentSnapshot);
   // A finished save's message describes that file. The next change makes it out of date.
@@ -1873,7 +1963,9 @@ export const EditPDF: React.FC = () => {
     };
   }, [activeBlockId, goToPage, insertMode, isImmersiveEditor, pageCount, selectedId, targetPageIndex, zoom]);
 
-  const handleFilesSelected = async (files: File[]) => {
+  const handleFilesSelected = async (files: File[], working?:{doc:any,page:number}) => {
+    if(working)setGroupingVersion(v=>v+1);
+    setIkPanel(false);
     if (files.length === 0) return;
     const nextFile = files[0];
     dismissOutputBanner();
@@ -1898,9 +1990,9 @@ export const EditPDF: React.FC = () => {
     setSelectedId(null);
     setFormFields([]);
     setFormValues({});
-    setTargetPageIndex(0);
+    setTargetPageIndex(working?.page ?? 0);
     // Each document opens fitted to the screen, not at the zoom the last one was left at.
-    resetZoom();
+    if(!working) resetZoom();
     pdfZoomViewportRef.current?.scrollTo({ top: 0, left: 0 });
     setInsertMode(null);
     undoStack.current = [];
@@ -1914,7 +2006,7 @@ export const EditPDF: React.FC = () => {
     setStatus({ isProcessing: true, progress: 10, message: t("edit-pdf.opening.this.pdf.locally.dec628") });
     let doc: any = null;
     try {
-      doc = await loadEditablePDFDocument(nextFile);
+      doc = working?.doc ?? await loadEditablePDFDocument(nextFile);
       if (generation !== documentGeneration.current) {
         void doc.destroy();
         return;
@@ -1922,7 +2014,7 @@ export const EditPDF: React.FC = () => {
       // A PDF with no pages would open as an empty editor whose Save writes a blank page.
       if (!doc.numPages) throw new Error(t("extract-pages.this.pdf.has.no.pages.in.it.8c754b"));
       setPdfDoc(doc);
-      setSavedSnapshot(serializeEditorState([], {}));
+      setSavedSnapshot(working ? '{"elements":[],"formValues":{},"working":true}' : serializeEditorState([], {}));
       setFile({ id: uuidv4(), file: nextFile, name: nextFile.name, size: nextFile.size });
       setStatus({
         isProcessing: false,
@@ -3780,7 +3872,8 @@ export const EditPDF: React.FC = () => {
         backgroundFlat: edit.patchFlat ?? false,
         highlight: blockColorsRef.current[edit.blockId]?.highlight,
         lines: lines.map((line, i) => unchanged(i) ? [] : line),
-        lineOrigins: reflow?.lineOrigins ?? paragraphLineOrigins(block, lines.length, fontSize),
+        lineOrigins: (reflow?.lineOrigins ?? paragraphLineOrigins(block, lines.length, fontSize)).map(origin =>
+          edit.box?.dx || edit.box?.dy ? { ...origin, x:(origin.x ?? 0)+(edit.box.dx ?? 0), y:origin.y+(edit.box.dy ?? 0) } : origin),
         fontSize,
         lineHeight,
         align: block.align,
@@ -3818,7 +3911,15 @@ export const EditPDF: React.FC = () => {
     })();
   }, [activePlan, buildParagraphSaveEdits, file?.file, pdfDoc, unsafeRewritePages]);
 
-  const handleSave = async () => {
+  const handleSave = async (capture?:(data:Uint8Array)=>void) => {
+    if(ikPanel && !capture){
+      const state=readObjects();
+      if(!state || !file || status.isProcessing)return;
+      const blob=state.bytes?new Blob([state.bytes],{type:'application/pdf'}):ikInput ?? file.file;
+      const result=await deliverBlob(blob,toolOutputName('edit',file.name,'pdf'),'application/pdf',{screen});
+      savedEverything.current=result.status!=='preview';
+      return savedEverything.current;
+    }
     if (!file || saveInProgress.current) return;
     saveInProgress.current = true;
     const generation = documentGeneration.current;
@@ -4020,6 +4121,12 @@ export const EditPDF: React.FC = () => {
         }
       }
       if (generation !== documentGeneration.current) return;
+      if(capture){
+        if(blockedPlans.length)throw refusal(describeBlockedParagraphs(blockedPlans));
+        capture(bytes);
+        setStatus({isProcessing:false,progress:100,message:''});
+        return true;
+      }
       const delivery = await deliverBlob(new Blob([bytes], { type: 'application/pdf' }), toolOutputName('edit', file.name, 'pdf'), 'application/pdf', { screen });
       if (generation !== documentGeneration.current) return;
       if (delivery.status === 'preview') {
@@ -4555,7 +4662,7 @@ export const EditPDF: React.FC = () => {
   }
 
   const desktopEditor = (
-    <div className="tk-edit-desk mx-auto w-full max-w-6xl px-4 py-4">
+    <div data-ik-wide="true" data-ik-text={!ikPanel && !editObjectsOpen && !insertMode && !selectedId && (ikTextRequested || !!activeBlockId) ? 'on' : 'off'} className="tk-edit-desk mx-auto w-full max-w-6xl px-4 py-4">
        <div ref={deskControlsRef} className="mb-3 flex flex-col gap-2">
           {/* This is a beta editor and the export is what gets shared: the caution is Save's
               description and tooltip (T-14), not a line under the header. */}
@@ -4600,6 +4707,7 @@ export const EditPDF: React.FC = () => {
 
        {(
              <div className="relative overflow-hidden rounded-[var(--radius-panel)] border border-[var(--border-hairline)] bg-[var(--surface-sunken)]">
+                {file && <IKObjects active={ikPanel} source={ikInput ?? file} page={targetPageIndex} close={()=>setIkPanel(false)} legacy={()=>{setIkPanel(false);toggleEditObjects()}}/>}{ikBusy && <span role="status" style={{position:'absolute',right:12,top:62,zIndex:51,background:'#14231f',color:'white',padding:6}}>Preparing object tools…</span>}
                 <div ref={deskBandRef} className="flex items-start gap-2 border-b border-[var(--border-hairline)] bg-[var(--surface-raised)] px-2 py-1.5">
                   {paragraphInspector(false)}
                   <div className="ms-auto shrink-0 [&_button]:h-11 [&_button]:w-11 [&_button]:p-0">
@@ -4685,11 +4793,19 @@ export const EditPDF: React.FC = () => {
         width: 0.30, height: 0.08, content: st.label, fontSize: 22, color: st.color, fontFamily: 'Helvetica', fontWeight: 700, rotation: -12,
       };
     } else {
-      const kind = preset.replace('shape-', '') as 'rectangle' | 'ellipse' | 'line' | 'arrow';
+      const sk = preset.replace('shape-', '') as NonNullable<EditorElement['shapeKind']>;
+      const baseType: EditorElement['type'] =
+        sk === 'ellipse' ? 'ellipse'
+        : sk === 'line' ? 'line'
+        : sk === 'arrow' || sk === 'double-arrow' ? 'arrow'
+        : 'rectangle';
+      const isLineLike = sk === 'line' || sk === 'arrow' || sk === 'double-arrow';
+      const isSquareLike = ['triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'heart', 'checkmark', 'cross'].includes(sk);
       newEl = {
-        id: uuidv4(), type: kind, pageIndex: targetPageIndex,
-        x: Math.min(0.74, Math.max(0.05, cx - 0.12)), y: Math.min(0.84, Math.max(0.05, cy - 0.07)),
-        width: 0.24, height: kind === 'line' || kind === 'arrow' ? 0.10 : 0.14,
+        id: uuidv4(), type: baseType, shapeKind: sk, pageIndex: targetPageIndex,
+        x: Math.min(0.74, Math.max(0.05, cx - 0.10)), y: Math.min(0.84, Math.max(0.05, cy - 0.07)),
+        width: isSquareLike ? 0.18 : 0.24,
+        height: isLineLike ? 0.10 : 0.15,
         content: '', color: '#11665a', fillColor: 'transparent', strokeWidth: 2,
       };
     }
@@ -4710,6 +4826,243 @@ export const EditPDF: React.FC = () => {
       .join('\n');
   };
 
+  const scanCurrentPageImages = async () => {
+    setDetectingImages(true);
+    setDetectImagesError(null);
+    try {
+      const imgs = await detectPageImages(file, targetPageIndex);
+      setDetectedImages(imgs);
+    } catch (err) {
+      console.error('Failed to scan PDF images', err);
+      setDetectImagesError('Could not scan embedded images on this page.');
+      setDetectedImages([]);
+    } finally {
+      setDetectingImages(false);
+    }
+  };
+
+  const toggleEditObjects = () => {
+    setEditObjectsOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        void scanCurrentPageImages();
+      } else {
+        setDetectedImages([]);
+      }
+      return next;
+    });
+  };
+
+  const liftDetectedImage = (img: DetectedPdfImage) => {
+    const pad = 0.002;
+    const coverEl: EditorElement = {
+      id: uuidv4(),
+      type: 'rectangle',
+      pageIndex: targetPageIndex,
+      x: Math.max(0, img.x - pad),
+      y: Math.max(0, img.y - pad),
+      width: Math.min(1, img.width + pad * 2),
+      height: Math.min(1, img.height + pad * 2),
+      content: '',
+      color: '#ffffff',
+      fillColor: '#ffffff',
+      strokeWidth: 0,
+    };
+    const imgEl: EditorElement = {
+      id: uuidv4(),
+      type: 'image',
+      pageIndex: targetPageIndex,
+      x: img.x,
+      y: img.y,
+      width: img.width,
+      height: img.height,
+      content: img.dataUrl,
+      color: '#000000',
+    };
+    commitElements((current) => [...current, coverEl, imgEl]);
+    setSelectedId(imgEl.id);
+    revealElementRef.current = imgEl.id;
+    setInsertMode(null);
+    setDetectedImages((prev) => prev.filter((item) => item.id !== img.id));
+    announce('Image lifted — drag to move, resize, or press Delete.');
+  };
+
+  const deleteDetectedImage = (img: DetectedPdfImage) => {
+    const pad = 0.002;
+    const coverEl: EditorElement = {
+      id: uuidv4(),
+      type: 'rectangle',
+      pageIndex: targetPageIndex,
+      x: Math.max(0, img.x - pad),
+      y: Math.max(0, img.y - pad),
+      width: Math.min(1, img.width + pad * 2),
+      height: Math.min(1, img.height + pad * 2),
+      content: '',
+      color: '#ffffff',
+      fillColor: '#ffffff',
+      strokeWidth: 0,
+    };
+    commitElements((current) => [...current, coverEl]);
+    setSelectedId(coverEl.id);
+    setInsertMode(null);
+    setDetectedImages((prev) => prev.filter((item) => item.id !== img.id));
+    announce('Image removed from page.');
+  };
+
+  const editObjectsPanel = editObjectsOpen ? (
+    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 shadow-sm">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs font-semibold text-[var(--text-primary)]">
+          Edit Objects — Page {targetPageIndex + 1} ({detectedImages.length} image{detectedImages.length === 1 ? '' : 's'} found)
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void scanCurrentPageImages()}
+            disabled={detectingImages}
+            className="rounded-md border border-[var(--border-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          >
+            {detectingImages ? 'Scanning...' : 'Rescan'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditObjectsOpen(false)}
+            className="rounded-md border border-[var(--border-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+      {detectImagesError ? (
+        <div className="text-xs text-red-500">{detectImagesError}</div>
+      ) : detectingImages ? (
+        <div className="text-xs text-[var(--text-secondary)]">Detecting embedded PDF images on page {targetPageIndex + 1}...</div>
+      ) : detectedImages.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+          <span>No separate image objects found on this page (it may be flattened). Use Whiteout to cover any area.</span>
+          <button
+            type="button"
+            onClick={() => addQuickPreset('whiteout')}
+            className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+          >
+            Add Whiteout Box
+          </button>
+        </div>
+      ) : (
+        <div className="flex gap-2.5 overflow-x-auto pb-1">
+          {detectedImages.map((img, i) => (
+            <div
+              key={img.id}
+              className="flex shrink-0 items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2"
+            >
+              <img
+                src={img.dataUrl}
+                alt={`PDF Object ${i + 1}`}
+                className="h-12 w-12 rounded border border-[var(--border-subtle)] bg-white object-contain"
+              />
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                  Image #{i + 1} ({img.pixelWidth}x{img.pixelHeight})
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => liftDetectedImage(img)}
+                    className="rounded bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Move / Resize
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteDetectedImage(img)}
+                    className="rounded bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-red-700"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  const ikTextActive = !ikPanel && !editObjectsOpen && !insertMode && !selectedId && (ikTextRequested || !!activeBlockId);
+  const startIKObjects=async()=>{
+    if(ikPanel||switching.current||status.isProcessing||!file)return;
+    if(editObjectsOpen){toggleEditObjects();return}
+    switching.current=true;
+    try{
+      const before=currentSnapshot;
+      const generation=documentGeneration.current;
+      const stage=pdfZoomViewportRef.current;
+      if(!stage)return;
+      const previous=stage.style.pointerEvents;
+      stage.style.pointerEvents='none';
+      setIKBusy(true);
+      try{
+      let input=file.file;
+      if(elementsRef.current.length || Object.keys(blockEditsRef.current).length ||
+         JSON.stringify(formValues)!==JSON.stringify(buildInitialFormValues(formFields))){
+        if(!await handleSave(data=>{ input=new File([data],file.name,{type:'application/pdf'}) }))return;
+        if(before!==serializeEditorState(elementsRef.current,formValues,blockEditsRef.current))return;
+      }
+      const iframe=document.querySelector<HTMLIFrameElement>('[data-ik-objects] iframe');
+      const win=iframe?.contentWindow as any;
+      if(!win)throw Error();
+      for(let n=0;!win.ikShow && n<600;n++){
+        if(generation!==documentGeneration.current)return;
+        await new Promise(r=>setTimeout(r,50));
+      }
+      const sheet=stage.querySelector<HTMLElement>('[data-pdf-page]');
+      const style=getComputedStyle(stage);
+      const bar=iframe?.contentDocument?.querySelector("nav");
+      if(bar)bar.style.height=Math.max(46,stage.getBoundingClientRect().top-iframe!.getBoundingClientRect().top)+"px";
+      const fit=Number(sheet?.dataset.ikFit)||1;
+      await win.ikShow(input,targetPageIndex,zoom,fit,stage.scrollLeft,stage.scrollTop,parseFloat(style.paddingLeft),parseFloat(style.paddingTop));
+      if(generation!==documentGeneration.current || before!==serializeEditorState(elementsRef.current,formValues,blockEditsRef.current))return;
+      setIKInput(input);setIKTextRequested(false);setIkPanel(true);
+      }catch{
+        if(generation===documentGeneration.current)setStatus({isProcessing:false,progress:0,message:'',error:'Object tools unavailable. Your edits are still here. Please retry.'});
+      }finally{stage.style.pointerEvents=previous;setIKBusy(false)}
+    }finally{switching.current=false}
+  };
+  const startIKText = async () => {
+    if (status.isProcessing) return;
+    if(switching.current)return;
+    if(ikPanel && file){
+      const state=readObjects();
+      if(!state && ikDirty)return;
+      if(state?.bytes){
+        const frame=document.querySelector<HTMLIFrameElement>('[data-ik-objects] iframe');
+        const generation=documentGeneration.current;
+        const next=new File([state.bytes],file.name,{type:'application/pdf'});
+        switching.current=true;
+        try{
+          const doc=await loadEditablePDFDocument(next);
+          const latest=readObjects();
+          if(!doc.numPages||generation!==documentGeneration.current||latest?.bytes!==state.bytes){
+            void doc.destroy();return;
+          }
+          await handleFilesSelected([next],{doc,page:latest.page});
+        }catch{
+          const label=frame?.contentDocument?.getElementById('status');
+          if(label)label.textContent='Cannot switch. Edits retained. Use Save copy.';
+          return;
+        }finally{switching.current=false}
+       }else if(state && state.page!==targetPageIndex)goToPage(state.page);
+      if(state){
+        restoreIK.current={x:state.x,y:state.y};
+        if(Math.abs(zoom-state.zoom)>.001)setExactZoom(state.zoom);
+      }
+    }
+    setIkPanel(false);
+    setEditObjectsOpen(false);
+    setInsertMode(null);
+    setSelectedId(null);
+    setIKTextRequested(true);
+  };
   const foxitRibbon = (
     <FoxitRibbon
       canUndo={undoStack.current.length > 0}
@@ -4717,10 +5070,14 @@ export const EditPDF: React.FC = () => {
       canSave={hasUnsavedEdits}
       isProcessing={status.isProcessing}
       findOpen={findOpen}
+      editObjectsOpen={editObjectsOpen || ikPanel}
+      onToggleEditObjects={startIKObjects}
       zoom={zoom}
       pageNumber={targetPageIndex + 1}
       pageCount={pageCount || 1}
       fileName={file.name}
+      file={file}
+      onCloseFile={closeEditor}
       onUndo={undo}
       onRedo={redo}
       onToggleFind={toggleFind}
@@ -4741,6 +5098,7 @@ export const EditPDF: React.FC = () => {
       running={status.isProcessing}
       title={t("edit-pdf.edit.pdf.e089a9")}
       kind="editor"
+      hideHeader
       holdsWork={hasUnsavedEdits}
       file={{ name: file.name }}
       // The header's "Choose another file", as Split, Sign and Make Fillable have (ui14 PDF-F-134). It
@@ -4752,7 +5110,7 @@ export const EditPDF: React.FC = () => {
           <span>{t('tool.chooseAnotherFile')}</span>
         </button>
       )}
-      body={<div className="flex min-w-0 flex-col gap-2.5">{foxitRibbon}{desktopEditor}</div>}
+      body={<div className="flex min-w-0 flex-col gap-1"><IKTextMode.Provider value={{active:ikTextActive, disabled:status.isProcessing, start:startIKText}}>{foxitRibbon}</IKTextMode.Provider>{editObjectsPanel}{desktopEditor}</div>}
       extra={<>{discardSheet}{announcer}</>}
     />
   );

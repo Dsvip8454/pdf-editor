@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Edit Objects</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{color:#e6f4ef;background:#0d1615;font:13px system-ui;display:flex;flex-direction:column;align-items:center}
+nav,main{width:100%}
+nav{display:flex;align-items:center;gap:6px;height:57px;flex:none;padding:6px 9px;background:#14231f;border:1px solid #29443e;border-radius:10px 10px 0 0;white-space:nowrap}
+button,select,summary{display:inline-flex;align-items:center;justify-content:center;min-width:31px;height:32px;font:inherit;background:#172c27;color:inherit;border:1px solid #3b5750;border-radius:6px;padding:0 9px;cursor:pointer}
+button:enabled:hover,select:hover,summary:hover,details[open] summary{color:#64efd3;border-color:#24c7a5}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #6de7d4;outline-offset:1px}
+#save{color:#0b2520;background:#65e7cb;border-color:#65e7cb;font-weight:650}
+#save:enabled:hover{background:#a4ffea;color:#071d18}
+#list{width:142px}#filter{color:#71eace}
+#status{font-size:12px;color:#9bc9bd;min-width:0;flex:1;text-overflow:ellipsis;overflow:hidden}
+#zoom,#pageNo{font-variant-numeric:tabular-nums;text-align:center;min-width:42px}
+.group{display:flex;align-items:center;gap:3px}
+.group button{padding:0 6px;font-size:17px}
+summary{list-style:none}summary::-webkit-details-marker{display:none}
+#drawer{position:absolute;z-index:5;top:45px;left:max(6px,calc(50% - 318px));width:min(360px,100% - 12px);max-height:calc(100% - 50px);overflow:auto;background:#12231f;border:1px solid #36564e;box-shadow:0 8px 28px #0007;border-radius:10px;padding:12px;white-space:normal}
+#drawer div{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+#drawer p{line-height:1.45;margin:6px 0 0;color:#b2ccc6;font-size:12px}
+#drawer button{flex:auto}
+#drawer #legacy{color:#9ce7d9}
+main{flex:1;min-height:0;display:flex;overflow:auto;overscroll-behavior:contain;background:#1b2a27;position:relative}
+article{position:relative;margin:0 auto auto;flex:none}
+canvas{width:100%;display:block;user-select:none}
+#box{position:absolute;outline:2px solid #008b77;background:#04edbe22;pointer-events:none;will-change:transform}
+@media(max-width:850px){#list{width:102px}nav{gap:4px;padding-inline:5px}#pages{display:none}#drawer #pages{display:flex}}
+@media(max-width:700px){#list{width:78px}button,select,summary{padding-inline:5px}#filter{width:75px}}
+@media(max-width:575px){#drawer #scaling{display:flex}nav>#scaling{display:none}#list{width:76px}#close{font-size:0}#close:after{content:"×";font-size:20px}}
+@media(max-width:410px){nav{overflow-x:auto;scrollbar-width:thin}#status{display:none}#list{width:64px}#filter{width:60px}}
+
+#box.photo{outline:1px solid #347ac9;background:transparent}
+#box.photo.cropping{outline:2px dashed #2474ce;background:#49a3ff24}
+#box [data-edge],#crop[hidden],#cancelCrop[hidden]{display:none}
+#box.photo [data-edge]{display:grid;place-items:center;position:absolute;transform:translate(-50%,-50%);width:14px;height:14px;pointer-events:auto;touch-action:none;user-select:none;z-index:3}
+#box.photo [data-edge]::after{content:'';width:6px;height:6px;background:#276dbb}
+#box.photo [data-edge]:hover::after{background:#125097;outline:1px solid white}
+</style>
+<nav aria-label="Object controls">
+<select id="filter" aria-label="Object type"><option>All<option>Text<option>Image<option>Shape<option>Shading</select>
+<select id="list" aria-label="Page objects"></select>
+<details id="more">
+<summary>Tools ▾</summary>
+<section id="drawer">
+<div><button data-op="left" aria-label="Move left">←</button><button data-op="right" aria-label="Move right">→</button><button data-op="up" aria-label="Move up">↑</button><button data-op="down" aria-label="Move down">↓</button></div>
+<div><button data-op="grow">Grow</button><button data-op="shrink">Shrink</button><button data-op="rotate">Rotate 90°</button></div>
+<div><button id="replace">Replace image</button><input hidden type="file" id="upload" accept="image/jpeg,image/png"><button data-op="delete">Delete</button></div>
+<div><button id="scan">Rescan</button><button id="legacy">Classic panel</button></div>
+<p>Drag text to move its line. Shift + drag moves one text object. Drag images as usual. Esc cancels the drag. Arrows move by 5 pt. Nested objects and pages with top-level shading are inspection only.</p>
+<p>Edit Text continues with these changes. Edits can invalidate signatures. Review your copy.</p>
+</section>
+</details>
+<button id="crop" hidden>Crop</button><button id="cancelCrop" hidden>Cancel</button><span id="status" role="status">Preparing tools…</span>
+<div class="group" id="pages"><button id="prev" aria-label="Previous page">‹</button><span id="pageNo">–</span><button id="next" aria-label="Next page">›</button></div>
+<div class="group" id="scaling"><button id="minus" aria-label="Zoom out">−</button><span id="zoom">100%</span><button id="plus" aria-label="Zoom in">+</button></div>
+<button id="undo" disabled>Undo</button>
+<button id="save" title="Save the current PDF" disabled>Save copy</button>
+<button id="close" aria-label="Close">Close</button>
+</nav>
+<main><article><canvas></canvas><div id="box" hidden></div></article></main>
+<script type=module src="./editor.js"></script></html>

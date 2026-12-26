@@ -802,7 +802,7 @@ const HeaderFooterPreview: React.FC<{ file: File; name: string; options: HeaderF
   const lines = headerFooterLines(options, index + 1, Math.max(1, total));
   const line = (text: string, y: number) => (
     // A Devanagari line falls through to the bundled face once it has loaded, as the saved line uses it.
-    <text x={(page?.width ?? 0) / 2} y={y} textAnchor="middle" fontFamily={'Helvetica, Arial, "ImagesKart PDF Mukta Regular", sans-serif'} fontSize={size} fill="#404040">{text}</text>
+    <text x={(page?.width ?? 0) / 2} y={y} textAnchor="middle" fontFamily={'Helvetica, Arial, "All-in-One PDF Editor Mukta Regular", sans-serif'} fontSize={size} fill="#404040">{text}</text>
   );
   const pageWithLines = page && (
     <>

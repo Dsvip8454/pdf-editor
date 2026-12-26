@@ -2461,3 +2461,9 @@
 .tk-convert-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; font-weight: 600; color: var(--text-primary); }
 .tk-convert-meta { font-size: 0.75rem; color: var(--text-secondary); }
 .tk-convert-list { margin: 0; padding: 0; list-style: none; }
+
+/* hide-header-editor-fullscreen */
+.tk-screen[data-hide-header] .tk-tool[data-kind="editor"] {
+  padding-top: 0;
+  min-height: 100dvh;
+}

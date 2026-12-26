@@ -811,7 +811,7 @@ export const ViewPDF: React.FC = () => {
           <Link
             to="/"
             aria-label={behind !== null && behind !== '/' ? t('nav.back') : t("view-pdf.back.to.tools.e42d59")}
-            title="ImagesKart PDF"
+            title="All-in-One PDF Editor"
             className="tk-rbrand chef-pressable"
             onClick={(event) => {
               // Back to the screen the PDF was opened from, as the system Back does.

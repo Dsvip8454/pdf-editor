@@ -433,7 +433,7 @@ export const SettingsPage: React.FC = () => {
         </Group>
 
         {/* PIXPDF_HIDE_ABOUT_START */ false && (<Group title={t("settings-page.about.4efca0")}>
-          <Row label="ImagesKart PDF">
+          <Row label="All-in-One PDF Editor">
             <span className="chef-settings-value type-footnote tabular text-end text-[var(--text-secondary)]">
               {metadata.status === 'loading'
                 ? t("settings-page.reading.version.8693f6")

@@ -207,7 +207,7 @@ test('the privacy claim is three ticked words under the title, not a third lozen
   assert.doesNotMatch(note, /border|shadow-|surface-raised/);
   assert.equal(english["dashboard.private.c63eb6"], 'Private');
   assert.equal(english["dashboard.safe.4f9f0d"], 'Safe');
-  assert.equal(english["dashboard.no.uploads.6d155c"], 'No uploads');
+  assert.equal(english["dashboard.no.uploads.6d155c"], 'No Data Store');
   assert.match(note, /"dashboard\.private\.c63eb6", "dashboard\.safe\.4f9f0d", "dashboard\.no\.uploads\.6d155c"/);
   assert.match(note, /<Check\b/);
   // The trailing padlock was a second glyph making the same claim, and it was

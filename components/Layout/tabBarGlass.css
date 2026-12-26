@@ -29,7 +29,7 @@
      21 Dec 2026, Liquid Glass), where it was hidden under a solid band before (ui14 PDF-F-005). */
   --chef-float-fade: linear-gradient(to top, rgba(250, 247, 242, 0.9) 0, rgba(250, 247, 242, 0) 45%);
   /* Accent 8% over white 78%. */
-  --chef-tab-chip: rgba(251, 233, 227, 0.8);
+  --chef-tab-chip: rgba(224, 242, 254, 0.85);
   --chef-tab-rest: var(--text-body);
   --chef-tab-lit: var(--accent-text);
   /* The lens: what is under it is drawn on a near-opaque tint (the lit layer), and the glass
@@ -41,19 +41,19 @@
 }
 
 html.dark {
-  --chef-glass-tint: rgba(30, 27, 23, 0.7);
+  --chef-glass-tint: rgba(15, 23, 42, 0.84);
   --chef-glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 55%);
   --chef-glass-filter: saturate(160%) blur(26px) brightness(0.9);
   --chef-glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --chef-glass-rim: rgba(255, 255, 255, 0.1);
   --chef-glass-float-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
-  --chef-float-fade: linear-gradient(to top, rgba(20, 18, 15, 0.9) 0, rgba(20, 18, 15, 0) 45%);
+  --chef-float-fade: linear-gradient(to top, rgba(7, 12, 24, 0.92) 0, rgba(7, 12, 24, 0) 45%);
   /* Accent 14% over the glass. */
-  --chef-tab-chip: rgba(201, 64, 42, 0.22);
+  --chef-tab-chip: rgba(14, 165, 233, 0.22);
   /* Dark keeps the secondary step so the current tab stays the brightest. */
   --chef-tab-rest: var(--text-secondary);
   --chef-tab-lit: var(--accent-on-quiet);
-  --chef-lens-under: linear-gradient(180deg, #403a33, #332e28);
+  --chef-lens-under: linear-gradient(180deg, #1e293b, #0f172a);
   --chef-lens-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 55%);
   --chef-lens-edge: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
 }

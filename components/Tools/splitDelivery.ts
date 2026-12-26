@@ -116,7 +116,7 @@ export interface OversizedSaveOptions {
   parts: readonly OversizedPart[];
   /** The person's settings: "Save results automatically" and "Keep results in Recent". */
   settings: { autoDownload: boolean; keepLocalHistory: boolean };
-  /** Writes one file where results are saved (Android: Download/ImagesKart PDF). */
+  /** Writes one file where results are saved (Android: Download/All-in-One PDF Editor). */
   saveFresh: (result: { blob: Blob; name: string; mimeType: string; toolPath?: string }) => Promise<unknown>;
   /** Keeps one file in Recent, where the platform has it. */
   keepFresh?: (result: { blob: Blob; name: string; mimeType: string; toolPath?: string }) => Promise<unknown>;
@@ -130,7 +130,7 @@ export interface OversizedSaveOptions {
 export interface OversizedSaveOutcome {
   saved: number;
   count: number;
-  /** Where the line says the parts are: Download/ImagesKart PDF (`downloads`) or Recent. */
+  /** Where the line says the parts are: Download/All-in-One PDF Editor (`downloads`) or Recent. */
   where: 'downloads' | 'recent';
   /** Parts also (or only) kept in Recent: Recent is told to refresh. */
   keptInRecent: number;
@@ -141,10 +141,10 @@ export interface OversizedSaveOutcome {
 
 /**
  * Saves the parts of a ZIP too big to keep (owner, 14 Dec 2026), one by one, as a result is saved:
- * - "Save results automatically" on: each part is written to Download/ImagesKart PDF, and also kept in
+ * - "Save results automatically" on: each part is written to Download/All-in-One PDF Editor, and also kept in
  *   Recent when "Keep results in Recent" is on (a result is both saved and kept then).
  * - off, with Recent on: each part is kept in Recent.
- * - both off: each part is written to Download/ImagesKart PDF all the same. Nothing else could hold
+ * - both off: each part is written to Download/All-in-One PDF Editor all the same. Nothing else could hold
  *   them: no ZIP is kept and the result strip shows none, so without it the run would be lost, as
  *   with today's refusal. The line says where they went.
  * A failed part is left out and the rest go on; Cancel, or the screen closing, leaves the rest.

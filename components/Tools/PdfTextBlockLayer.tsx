@@ -78,7 +78,7 @@ export interface BlockEditState {
   sampledColors?: boolean;
   /** The reader chose `color` for the whole paragraph, even if it matches the page's own. */
   recolored?: boolean;
-  box?: { w: number; h: number };
+  box?: { w: number; h: number; dx?: number; dy?: number };
   reflowing: boolean;
 }
 
@@ -453,7 +453,33 @@ const BlockEditor: React.FC<{
   const outlineRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
   const [dragBox, setDragBox] = useState<BlockEditState['box']>();
-  const dimensions = dragBox ?? edit?.box;
+  const dimensions = edit?.box;
+  const boxOffset = dimensions && ((dimensions.dx || dimensions.dy)
+    ? `${(dimensions.dx ?? 0)*displayScale}px ${(dimensions.dy ?? 0)*displayScale}px` : undefined);
+  const stopResize = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    const el = outlineRef.current;
+    if (!el || !isActive) return;
+    const sync = () => {
+      const style = getComputedStyle(el);
+      const angle = block.angle || 0;
+      const size = Math.abs(Math.cos(angle))*parseFloat(style.width) + Math.abs(Math.sin(angle))*parseFloat(style.height);
+      const ratio = el.getBoundingClientRect().width / size;
+      if (ratio > 0 && Number.isFinite(ratio)) el.style.setProperty('--ik-px', (1/ratio)+'px');
+    };
+    const observer = new MutationObserver(sync);
+    for (let p = el.parentElement; p; p = p.parentElement)
+      observer.observe(p,{attributes:true,attributeFilter:['style','class']});
+    const resize = new ResizeObserver(sync);
+    resize.observe(el);
+    window.addEventListener('resize',sync);
+    sync();
+    return () => {
+      observer.disconnect(); resize.disconnect();
+      window.removeEventListener('resize',sync);
+      stopResize.current?.();
+    };
+  }, [isActive, enabled, block.id, block.angle, displayScale]);
   const customBox = dimensions && { w: dimensions.w * displayScale, h: dimensions.h * displayScale };
   const [composing, setComposing] = useState(false);
   const committedText = useRef(edit?.text ?? block.text);
@@ -772,9 +798,9 @@ const BlockEditor: React.FC<{
     const autoW = Number.parseFloat(style.width) / iosZoomGuard;
     const autoH = keepsOriginalRows ? block.height * displayScale
       : Number.parseFloat(style.height) / iosZoomGuard - hitPadding * displayScale * 2;
-    outline.style.width = `${customBox?.w ?? autoW}px`;
-    outline.style.height = `${customBox?.h ?? autoH}px`;
-  }, [isActive, text, showPreview, currentPreview, block.height, displayScale, iosZoomGuard, keepsOriginalRows, hitPadding, customBox]);
+    outline.style.width = `${dragBox ? dragBox.w * displayScale : customBox?.w ?? autoW}px`;
+    outline.style.height = `${dragBox ? dragBox.h * displayScale : customBox?.h ?? autoH}px`;
+  }, [isActive, text, showPreview, currentPreview, block.height, displayScale, iosZoomGuard, keepsOriginalRows, hitPadding, customBox, dragBox]);
 
   // A centred one-line heading grows both ways as it is typed, and a flush-right one grows
   // leftwards, as the saved page will have them; the box would otherwise grow only to the right.
@@ -787,8 +813,8 @@ const BlockEditor: React.FC<{
     const width = anchored ? Number.parseFloat(getComputedStyle(element).width) / iosZoomGuard : base;
     const shift = Math.min(0, overlayAlign === 'center' ? (base - width) / 2 : base - width);
     element.style.left = `${shift}px`;
-    if (outlineRef.current) outlineRef.current.style.left = `${shift}px`;
-  }, [overlayAlign, block, text, displayScale, iosZoomGuard, isActive, showPreview, isDirty, dimensions]);
+    if (outlineRef.current) outlineRef.current.style.left = `${dragBox ? 0 : shift}px`;
+  }, [overlayAlign, block, text, displayScale, iosZoomGuard, isActive, showPreview, isDirty, dimensions, dragBox]);
 
   const handleInput = useCallback(() => {
     const element = editableRef.current;
@@ -868,7 +894,7 @@ const BlockEditor: React.FC<{
         <svg aria-hidden="true" className="pointer-events-none absolute" overflow="visible"
           width={currentPreview.width * displayScale} height={currentPreview.height * displayScale}
           viewBox={`0 0 ${currentPreview.width} ${currentPreview.height}`}
-          style={{ left: 0, top: hitPadding * displayScale }}>
+          style={{ translate: boxOffset, left: 0, top: hitPadding * displayScale }}>
           {highlightPatches(highlight, currentPreview.pieces).map((box, index) => (
             <rect key={index} data-testid="pdf-block-highlight" x={box.left} y={box.top}
               width={box.right - box.left} height={box.bottom - box.top} fill={highlight.color} />
@@ -924,7 +950,7 @@ const BlockEditor: React.FC<{
           top: 0,
           // Laid out in the enlarged units described at `iosZoomGuard` and scaled back here, so the
           // computed font size clears iOS's threshold while the paragraph keeps its exact size.
-          transform: iosZoomGuard > 1 ? `scale(${1 / iosZoomGuard})` : undefined,
+          translate: boxOffset, transform: iosZoomGuard > 1 ? `scale(${1 / iosZoomGuard})` : undefined,
           transformOrigin: '0 0',
           boxSizing: customBox ? 'border-box' : undefined,
           width: customBox ? unit(customBox.w) : undefined,
@@ -972,67 +998,72 @@ const BlockEditor: React.FC<{
       />
       {isActive && (
         <div ref={outlineRef} aria-hidden="true" data-testid="pdf-block-outline" className="pointer-events-none absolute"
+          data-ik-sizing={dragBox ? 'yes' : 'no'}
           style={{ zIndex: 2, left: 0, top: hitPadding * displayScale, borderRadius: 2,
+            translate: dragBox ? `${(dragBox.dx ?? 0)*displayScale}px ${(dragBox.dy ?? 0)*displayScale}px` : boxOffset,
             boxShadow: '0 0 0 2px var(--accent-rest, #2563eb)' }}>
-        {isActive && enabled && (
-          <div
-            data-testid="pdf-block-resize-handle"
+        {enabled && (['nw','n','ne','w','e','sw','s','se'] as const).map(dir => (
+          <div key={dir} data-ik-grip={dir}
+            data-testid={dir === 'se' ? 'pdf-block-resize-handle' : 'pdf-block-resize-'+dir}
             title="Drag to resize box"
             className="pointer-events-auto absolute"
             style={{
-              right: -7,
-              bottom: -7,
-              width: 14,
-              height: 14,
-              borderRadius: 3,
-              backgroundColor: '#b91c1c',
-              border: '2px solid #ffffff',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.35)',
-              cursor: 'nwse-resize',
-              touchAction: 'none',
-              zIndex: 5,
+              left:dir.includes('w')?'0%':dir.includes('e')?'100%':'50%',
+              top:dir.includes('n')?'0%':dir.includes('s')?'100%':'50%',
+              cursor:dir+'-resize', touchAction:'none'
             }}
-            onPointerDown={(event) => {
-              event.stopPropagation();
-              event.preventDefault();
-              const outline = outlineRef.current;
-              if (!outline || !event.isPrimary || event.button !== 0) return;
-              const target = event.currentTarget;
-              const { clientX, clientY, pointerId } = event;
-              const { width, height } = getComputedStyle(outline);
-              const w = parseFloat(width), h = parseFloat(height);
-              const angle = block.angle || 0;
-              const ratio = outline.getBoundingClientRect().width /
-                (Math.abs(Math.cos(angle)) * w + Math.abs(Math.sin(angle)) * h);
-              if (!(ratio > 0 && displayScale > 0)) return;
+            onClick={e=>e.stopPropagation()}
+            onPointerDown={event=>{
+              event.stopPropagation(); event.preventDefault();
+              const el=outlineRef.current;
+              if(!el || !event.isPrimary || event.button!==0 || stopResize.current) return;
+              const target=event.currentTarget;
+              const {clientX,clientY,pointerId}=event;
+              const style=getComputedStyle(el);
+              const w=dimensions?.w ?? parseFloat(style.width)/displayScale, h=dimensions?.h ?? parseFloat(style.height)/displayScale;
+              const cos=Math.cos(block.angle||0), sin=Math.sin(block.angle||0);
+              const scale=el.getBoundingClientRect().width/(Math.abs(cos)*w+Math.abs(sin)*h);
+              if(!(scale>0 && Number.isFinite(scale))) return;
+              const start={w,h,dx:(dimensions?.dx??0)+(parseFloat(style.left)||0)/displayScale,dy:dimensions?.dy??0};
               target.setPointerCapture(pointerId);
-              let next: BlockEditState['box'];
-              const move = (e: PointerEvent) => {
-                if (e.pointerId !== pointerId) return;
-                const dx = (e.clientX - clientX) / ratio, dy = (e.clientY - clientY) / ratio;
-                next = {
-                  w: Math.max(block.fontSize, (w + dx * Math.cos(angle) + dy * Math.sin(angle)) / displayScale),
-                  h: Math.max(block.fontSize, (h + dy * Math.cos(angle) - dx * Math.sin(angle)) / displayScale),
-                };
+              let next:BlockEditState['box'];
+              const move=(e:PointerEvent)=>{
+                if(e.pointerId!==pointerId) return;
+                const x=e.clientX-clientX,y=e.clientY-clientY;
+                next=ikResize(start,dir,(x*cos+y*sin)/scale,(y*cos-x*sin)/scale,block.fontSize);
+                if(Math.abs(next.w-w)+Math.abs(next.h-h)<0.01) next=undefined;
                 setDragBox(next);
               };
-              const finish = (e: PointerEvent) => {
-                if (e.pointerId !== pointerId) return;
-                target.removeEventListener('pointermove', move);
-                for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-                  target.removeEventListener(name, finish);
-                if (next && e.type === 'pointerup') {
-                  onResize?.(block.id, { box: next });
-                  if (!onResize) return;
-                }
+              const end=(commit=false)=>{
+                if(!stopResize.current) return;
+                stopResize.current=null;
+                window.removeEventListener('keydown',escape,true);
+                window.removeEventListener('blur',cancel);
+                target.removeEventListener('pointermove',move);
+                for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)
+                  target.removeEventListener(name,finish);
+                if(target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
                 setDragBox(undefined);
+                if(commit && next) onResize?.(block.id,{box:next});
               };
-              target.addEventListener('pointermove', move);
-              for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-                target.addEventListener(name, finish);
+              const cancel=()=>end();
+              const escape=(e:KeyboardEvent)=>{
+                if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel()}
+              };
+              const finish=(e:PointerEvent)=>{
+                if(e.pointerId!==pointerId) return;
+                if(e.type==='pointerup') move(e);
+                end(e.type==='pointerup');
+              };
+              stopResize.current=cancel;
+              window.addEventListener('keydown',escape,true);
+              window.addEventListener('blur',cancel);
+              target.addEventListener('pointermove',move);
+              for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)
+                target.addEventListener(name,finish);
             }}
           />
-        )}
+        ))}
       </div>
       )}
       {showPreview && currentPreview && (
@@ -1040,7 +1071,7 @@ const BlockEditor: React.FC<{
           className="pointer-events-none absolute" overflow="visible"
           width={currentPreview.width * displayScale} height={currentPreview.height * displayScale}
           viewBox={`0 0 ${currentPreview.width} ${currentPreview.height}`}
-          style={{ left: 0, top: hitPadding * displayScale }}>
+          style={{ translate: boxOffset, left: 0, top: hitPadding * displayScale }}>
           {highlight && highlightPatches(highlight, currentPreview.pieces).map((box, index) => (
             <rect key={`highlight-${index}`} data-testid="pdf-block-highlight" x={box.left} y={box.top}
               width={box.right - box.left} height={box.bottom - box.top} fill={highlight.color} />
@@ -1535,3 +1566,10 @@ export const clearFindHighlights = () => {
   registry?.delete(FIND_HIGHLIGHT);
   registry?.delete(FIND_CURRENT_HIGHLIGHT);
 };
+
+function ikResize(start:{w:number,h:number,dx:number,dy:number},dir:string,x:number,y:number,min:number){
+  const west=dir.includes('w'), north=dir.includes('n');
+  const w=west||dir.includes('e')?Math.max(Math.min(min,start.w),start.w+(west?-x:x)):start.w;
+  const h=north||dir.includes('s')?Math.max(Math.min(min,start.h),start.h+(north?-y:y)):start.h;
+  return {w,h,dx:start.dx+(west?start.w-w:0),dy:start.dy+(north?start.h-h:0)};
+}

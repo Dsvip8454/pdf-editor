@@ -169,15 +169,15 @@ export const LogoTile: React.FC<{ size?: number }> = ({ size = 22 }) => (
   </span>
 );
 
-/** The side rail's brand link as a small logo: same name ("ImagesKart PDF On this device"), same destination. */
+/** The side rail's brand link as a small logo: same name ("All-in-One PDF Editor On this device"), same destination. */
 export const BrandLink: React.FC<{ className?: string }> = ({ className }) => {
   useI18n();
   const nav = usePrimaryNav();
   const linkProps = useAskingLink(nav.items[0].linkProps);
   return (
-    <Link {...linkProps} title="ImagesKart PDF" className={`tk-brand chef-pressable${className ? ` ${className}` : ''}`}>
+    <Link {...linkProps} title="All-in-One PDF Editor" className={`tk-brand chef-pressable${className ? ` ${className}` : ''}`}>
       <LogoTile />
-      <span className="sr-only">ImagesKart PDF</span>
+      <span className="sr-only">All-in-One PDF Editor</span>
       <span className="sr-only"> {t('app-shell.on.this.device.38b9d8')}</span>
     </Link>
   );

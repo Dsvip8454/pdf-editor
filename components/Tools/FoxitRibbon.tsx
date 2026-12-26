@@ -1,7 +1,10 @@
+import { FoxitFileBackstage } from './FoxitFileBackstage';
+import { createContext as createIKContext } from 'react';
+export const IKTextMode = createIKContext<{active:boolean; disabled:boolean; start:()=>void} | null>(null);
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, BookOpen, Camera, CheckSquare, ChevronLeft, ChevronRight, Circle, Crop, Eraser, Eye,
+  ArrowRight, BookOpen, Camera, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Circle, Crop, Eraser, Eye,
   FileImage, FilePlus, FileSpreadsheet, FileText, Files, Hash, HelpCircle,
   Highlighter, ImagePlus, Layers, Lock, Minus, PenTool, Redo2, RotateCcw,
   RotateCw, Ruler, Save, Scissors, Search, Share2, ShieldCheck, Sparkles,
@@ -19,9 +22,19 @@ export type QuickPresetKind =
   | 'stamp-confidential'
   | 'stamp-draft'
   | 'shape-rectangle'
+  | 'shape-rounded-rect'
   | 'shape-ellipse'
+  | 'shape-triangle'
+  | 'shape-diamond'
+  | 'shape-pentagon'
+  | 'shape-hexagon'
+  | 'shape-star'
+  | 'shape-heart'
   | 'shape-line'
-  | 'shape-arrow';
+  | 'shape-arrow'
+  | 'shape-double-arrow'
+  | 'shape-checkmark'
+  | 'shape-cross';
 
 type RibbonTab =
   | 'home'
@@ -46,6 +59,8 @@ interface FoxitRibbonProps {
   pageNumber: number;
   pageCount: number;
   fileName: string;
+  file?: any;
+  onCloseFile?: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onToggleFind: () => void;
@@ -117,8 +132,101 @@ const RibbonLink: React.FC<{
 
 const Divider = () => <span aria-hidden className="mx-1 h-9 w-px shrink-0 bg-[var(--border-hairline)]" />;
 
+const SHAPE_OPTIONS: Array<{ preset: QuickPresetKind; label: string; svg: React.ReactNode }> = [
+  { preset: 'shape-rectangle', label: 'Rectangle', svg: <rect x="3" y="5" width="18" height="14" rx="1" fill="none" stroke="currentColor" strokeWidth="1.8" /> },
+  { preset: 'shape-rounded-rect', label: 'Rounded', svg: <rect x="3" y="5" width="18" height="14" rx="4.5" fill="none" stroke="currentColor" strokeWidth="1.8" /> },
+  { preset: 'shape-ellipse', label: 'Circle / Oval', svg: <ellipse cx="12" cy="12" rx="9" ry="7" fill="none" stroke="currentColor" strokeWidth="1.8" /> },
+  { preset: 'shape-triangle', label: 'Triangle', svg: <polygon points="12,3 21,20 3,20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /> },
+  { preset: 'shape-diamond', label: 'Diamond', svg: <polygon points="12,2.5 21.5,12 12,21.5 2.5,12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /> },
+  { preset: 'shape-pentagon', label: 'Pentagon', svg: <polygon points="12,2.5 21,9.5 17.5,20.5 6.5,20.5 3,9.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /> },
+  { preset: 'shape-hexagon', label: 'Hexagon', svg: <polygon points="7,3.5 17,3.5 21.5,12 17,20.5 7,20.5 2.5,12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /> },
+  { preset: 'shape-star', label: 'Star', svg: <polygon points="12,2.5 14.8,9 21.5,9.5 16.4,14 18,20.8 12,17.2 6,20.8 7.6,14 2.5,9.5 9.2,9" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /> },
+  { preset: 'shape-heart', label: 'Heart', svg: <path d="M12 20.5 L5.5 14.2 C2.8 11.5 3 7.2 6.2 5.4 C8.4 4.2 10.8 5.2 12 7.2 C13.2 5.2 15.6 4.2 17.8 5.4 C21 7.2 21.2 11.5 18.5 14.2 Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /> },
+  { preset: 'shape-line', label: 'Line', svg: <line x1="4" y1="20" x2="20" y2="4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /> },
+  { preset: 'shape-arrow', label: 'Arrow', svg: <><line x1="4" y1="19" x2="19" y2="5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" /><polyline points="12,5 19,5 19,12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></> },
+  { preset: 'shape-double-arrow', label: '2-Way Arrow', svg: <><line x1="5" y1="19" x2="19" y2="5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /><polyline points="13,5 19,5 19,11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><polyline points="11,19 5,19 5,13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></> },
+  { preset: 'shape-checkmark', label: 'Checkmark', svg: <polyline points="4,13 9.5,18.5 20,6" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" /> },
+  { preset: 'shape-cross', label: 'Cross', svg: <><line x1="5" y1="5" x2="19" y2="19" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><line x1="19" y1="5" x2="5" y2="19" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></> },
+];
+
+const AddShapeMenu: React.FC<{ onPick: (preset: QuickPresetKind) => void }> = ({ onPick }) => {
+  const [open, setOpen] = React.useState(false);
+  const [pos, setPos] = React.useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const wrapRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const toggle = () => {
+    if (!open && wrapRef.current) {
+      const r = wrapRef.current.getBoundingClientRect();
+      setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 310)) });
+    }
+    setOpen((v) => !v);
+  };
+
+  return (
+    <div ref={wrapRef} className="relative inline-flex">
+      <RibbonButton
+        icon={
+          <span className="inline-flex items-center gap-0.5">
+            <Square size={16} />
+            <ChevronDown size={12} />
+          </span>
+        }
+        label="Add Shape"
+        active={open}
+        onClick={toggle}
+        title="Insert shapes (rectangle, circle, triangle, star, arrow, etc.)"
+      />
+      {open && (
+        <div
+          style={{ position: 'fixed', top: pos.top, left: pos.left, zIndex: 9999 }}
+          className="w-[296px] rounded-xl border border-[var(--border-strong)] bg-[var(--surface-canvas)] p-2.5 shadow-2xl"
+        >
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Choose Shape</span>
+            <span className="text-[10px] text-[var(--text-secondary)]">Click to add</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {SHAPE_OPTIONS.map((item) => (
+              <button
+                key={item.preset}
+                type="button"
+                onClick={() => {
+                  onPick(item.preset);
+                  setOpen(false);
+                }}
+                className="flex flex-col items-center justify-center gap-1 rounded-lg border border-transparent px-1.5 py-2 text-[var(--text-primary)] transition hover:border-[var(--accent-rest)] hover:bg-[var(--surface-elevated)]"
+              >
+                <svg viewBox="0 0 24 24" className="h-5 w-5 text-emerald-500">
+                  {item.svg}
+                </svg>
+                <span className="text-[11px] font-medium leading-tight text-[var(--text-secondary)]">{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
-  canUndo,
+  file, onCloseFile, canUndo,
   canRedo,
   canSave,
   isProcessing,
@@ -142,6 +250,8 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
   onSave,
   getPageText,
 }) => {
+  const [fileMenuOpen, setFileMenuOpen] = React.useState(false);
+
   const [activeTab, setActiveTab] = useState<RibbonTab>('home');
   const [notice, setNotice] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
@@ -237,7 +347,15 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
       {/* Tab Strip */}
       <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-[var(--border-hairline)] px-2 pt-1.5">
         <div role="tablist" aria-label="PDF Editor Ribbon Tabs" className="flex items-center gap-0.5">
-          {TABS.map((tab) => {
+                    <button
+            type="button"
+            onClick={() => setFileMenuOpen(true)}
+            className="mr-1 rounded-md bg-[#8b2fc9] px-3 py-1 text-xs font-bold text-white transition hover:bg-[#7c22b8]"
+            title="File menu (Open, Create, Properties, Save, Print, Export, Skins)"
+          >
+            File
+          </button>
+{TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
@@ -337,12 +455,14 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
           <>
             <RibbonButton icon={<Type size={17} />} label="Add Text" onClick={onAddText} />
             <RibbonButton icon={<ImagePlus size={17} />} label="Add Image" onClick={onAddImage} />
-            <RibbonButton icon={<Layers size={17} />} label="Edit Objects" onClick={onToggleEditObjects} active={editObjectsOpen} title="Select, move, or remove existing PDF images" />
+            <IKTextMode.Consumer>{mode => mode && (
+               <RibbonButton icon={<span style={{display:'inline-flex',border:'1px dashed currentColor',padding:1}}><Type size={15}/></span>}
+                 label="Edit Text" title="Edit an existing PDF paragraph using its original font when available"
+                 disabled={mode.disabled} active={mode.active} onClick={mode.start} />
+             )}</IKTextMode.Consumer>
+             <RibbonButton icon={<Layers size={17} />} label="Edit Objects" onClick={onToggleEditObjects} active={editObjectsOpen} title="Select, move, or remove existing PDF images" />
             <Divider />
-            <RibbonButton icon={<Square size={17} />} label="Rectangle" onClick={() => onQuickPreset('shape-rectangle')} />
-            <RibbonButton icon={<Circle size={17} />} label="Ellipse" onClick={() => onQuickPreset('shape-ellipse')} />
-            <RibbonButton icon={<Minus size={17} />} label="Line" onClick={() => onQuickPreset('shape-line')} />
-            <RibbonButton icon={<ArrowRight size={17} />} label="Arrow" onClick={() => onQuickPreset('shape-arrow')} />
+            <AddShapeMenu onPick={onQuickPreset} />
             <Divider />
             <RibbonButton icon={<Search size={17} />} label="Search & Replace" onClick={onToggleFind} active={findOpen} />
             <RibbonLink to="/metadata" icon={<FileText size={17} />} label="Metadata" />
@@ -468,6 +588,18 @@ export const FoxitRibbon: React.FC<FoxitRibbonProps> = ({
           {notice}
         </div>
       )}
-    </div>
+    
+      <FoxitFileBackstage
+        open={fileMenuOpen}
+        onClose={() => setFileMenuOpen(false)}
+        file={file}
+        fileName={fileName}
+        pageNumber={pageNumber}
+        pageCount={pageCount}
+        canSave={canSave}
+        onSave={onSave}
+        onCloseFile={onCloseFile}
+      />
+</div>
   );
 };

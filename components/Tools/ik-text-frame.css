@@ -1,0 +1,38 @@
+.tk-edit-desk[data-ik-wide="true"] {
+  width:100% !important;
+  max-width:none !important;
+  min-width:0;
+  box-sizing:border-box;
+  padding-inline:clamp(5px,.75vw,14px);
+}
+[data-ik-text="on"] [data-testid="pdf-text-block"][contenteditable="plaintext-only"]:hover {
+  outline:1px dashed #77bafe !important;
+  cursor:text;
+}
+
+[data-testid="pdf-block-outline"][data-ik-sizing] {
+  --ik-px:1px;
+  --ik-edge:#90c5f7;
+  border-radius:0 !important;
+  box-shadow:0 0 0 var(--ik-px) var(--ik-edge) !important;
+  overflow:visible !important;
+  pointer-events:none;
+}
+[data-testid="pdf-block-outline"][data-ik-sizing="yes"] {--ik-edge:#ed7777}
+[data-ik-grip] {
+  pointer-events:auto;
+  width:calc(13 * var(--ik-px));
+  height:calc(13 * var(--ik-px));
+  transform:translate(-50%,-50%);
+  user-select:none;
+  z-index:5;
+}
+[data-ik-grip]::after {
+  content:"";
+  position:absolute;
+  inset:calc(4 * var(--ik-px));
+  background:white;
+  box-shadow:0 0 0 var(--ik-px) var(--ik-edge);
+  pointer-events:none;
+}
+[data-ik-grip]:hover::after {background:#e5f3ff}

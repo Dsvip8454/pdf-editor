@@ -28,6 +28,7 @@ const POINTS = [
 ] as const;
 
 export const Onboarding: React.FC = () => {
+  return null; // disabled
   useI18n();
   const [open, setOpen] = useState(() => !getWorkspaceSettings().onboardingComplete);
   const haptic = useHaptics();
